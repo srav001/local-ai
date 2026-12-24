@@ -1,10 +1,79 @@
 """Deterministic tests: no live workload or monitor subprocesses."""
 
 import math
+import plistlib
 import unittest
 from unittest.mock import patch
 
-from bench.measure import Measure, _competing, _integrate, _sample, _tree_memory
+from bench.measure import (
+    Measure, _competing, _integrate, _sample, _tree_memory, check_memory, disk_reads, internal_reads, read_delta,
+)
+
+
+class MemoryTests(unittest.TestCase):
+    @patch("bench.measure.subprocess.check_output")
+    def test_only_internal_nvme_drivers(self, ioreg):
+        def drive(location, key):
+            return {
+                "Protocol Characteristics": {"Physical Interconnect Location": location},
+                "IORegistryEntryChildren": [
+                    {"IOClass": "Other"},
+                    {"IOClass": "IOBlockStorageDriver", "IORegistryEntryID": key, "Statistics": {"Bytes (Read)": 100}},
+                ],
+            }
+
+        ioreg.return_value = plistlib.dumps([drive("Internal", 17), drive("External", 18)])
+        self.assertEqual(internal_reads(), {17: 100})
+        self.assertEqual(read_delta({17: 60}, internal_reads()), 40)
+        for before in ({}, {18: 60}, {17: 110}):
+            self.assertIsNone(read_delta(before, internal_reads()))
+        ioreg.return_value = b""
+        self.assertEqual(internal_reads(), {})
+
+    def test_worker_disk_reads(self):
+        rows = [{"reads": x} for x in (
+            {"1:10": 40}, {"1:10": 60, "2:20": 50}, {"1:10": 60}, {"1:10": 61, "2:30": 14},
+        )]
+        self.assertEqual(disk_reads(rows), 85)
+        self.assertEqual(disk_reads([rows[0], rows[0]]), 0)
+        self.assertIsNone(disk_reads([{"reads": {}}]))
+        self.assertIsNone(disk_reads([rows[0], {"reads": None}]))
+
+    @patch("bench.measure.os.kill")
+    @patch("bench.measure._children", return_value=0)
+    @patch("bench.measure._process_memory", return_value=(None, None))
+    def test_missing_worker(self, memory, children, probe):
+        with self.assertRaisesRegex(RuntimeError, "live worker"):
+            _tree_memory(42)
+        probe.side_effect = ProcessLookupError
+        self.assertEqual(_tree_memory(42), (None, None))
+        probe.side_effect = None
+        memory.return_value = (50, 60)
+        children.return_value = -1
+        with self.assertRaisesRegex(RuntimeError, "live worker"):
+            _tree_memory(42)
+
+    def test_budget_and_pressure(self):
+        base = dict(
+            system_used_bytes=7e9, wired_bytes=2e9, gpu_in_use_bytes=1e9, pressure=1,
+            process_footprint_bytes=None, process_resident_bytes=None,
+            swap_used_bytes=1e9, swapin_bytes=100, swapout_bytes=200,
+        )
+        # The same 10 GB can be visible in all five counters.
+        ok = dict(base, system_used_bytes=17e9, wired_bytes=12e9, gpu_in_use_bytes=11e9,
+                  process_footprint_bytes=10e9, process_resident_bytes=10e9)
+        check_memory(base, ok, 24e9)
+        check_memory(base, dict(ok, swapin_bytes=101), 24e9)
+        for key, value in (
+            ("system_used_bytes", 22e9), ("wired_bytes", 17e9), ("gpu_in_use_bytes", 16e9),
+            ("process_footprint_bytes", 15e9), ("process_resident_bytes", 15e9),
+            ("swapout_bytes", 201), ("swap_used_bytes", 1e9 + 1),
+            ("pressure", 2), ("pressure", 4),
+        ):
+            with self.subTest(key=key, value=value), self.assertRaises(RuntimeError):
+                check_memory(base, {**ok, key: value}, 24e9)
+        with self.assertRaisesRegex(RuntimeError, "headroom"):
+            check_memory(base, ok, 18e9)
 
 
 class EnergyTests(unittest.TestCase):
@@ -17,7 +86,7 @@ class EnergyTests(unittest.TestCase):
             return len(group)
 
         children.side_effect = descendants
-        memory.side_effect = lambda pid: (pid, pid * 10)
+        memory.side_effect = lambda pid, reads: (pid, pid * 10)
         self.assertEqual(_tree_memory(1), (10, 100))
         self.assertEqual(memory.call_count, 4)
         self.assertEqual(_tree_memory(None), (None, None))

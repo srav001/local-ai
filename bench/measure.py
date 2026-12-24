@@ -11,8 +11,10 @@ import ctypes as C
 from datetime import datetime
 import json
 import math
+import os
 from functools import cache
 from pathlib import Path
+import plistlib
 from tempfile import TemporaryDirectory
 import shutil
 import subprocess
@@ -45,14 +47,15 @@ def _sensor():
         )
         lib = C.CDLL(str(library))
         lib.sample_host.argtypes = [C.POINTER(C.c_int64)]
-        lib.inference_pids.argtypes = [C.POINTER(C.c_int), C.c_int]
+        lib.inference_pids.argtypes = [C.POINTER(C.c_int), C.c_int, C.c_int]
         lib.descends_from.argtypes = [C.c_int, C.c_int]
         return lib
 
 
-def _servers():
+def _servers(session=0):
+    """All potential competitors, or only workers in a private launcher session."""
     matches = (C.c_int * 128)()
-    n = _sensor().inference_pids(matches, len(matches))
+    n = _sensor().inference_pids(matches, len(matches), session)
     if n < 0:
         raise RuntimeError("Failed to enumerate active model servers")
     return set(matches[:n])
@@ -86,17 +89,21 @@ _children = _libproc.proc_listchildpids
 _children.argtypes = [C.c_int, C.POINTER(C.c_int), C.c_int]
 
 
-def _process_memory(pid):
-    # RUSAGE_INFO_V0, SDK sys/resource.h: UUID followed by ten uint64s.
-    buf = (C.c_uint64 * 12)()
-    return (int(buf[9]), int(buf[8])) if pid and _rusage(pid, 0, C.byref(buf)) == 0 else (None, None)
+def _process_memory(pid, reads=None):
+    # RUSAGE_INFO_V2, SDK sys/resource.h: UUID followed by eighteen uint64s.
+    buf = (C.c_uint64 * 20)()
+    if not pid or _rusage(pid, 2, C.byref(buf)):
+        return None, None
+    if reads is not None:
+        reads[f"{pid}:{buf[10]}"] = int(buf[18])  # PID and start time survive PID reuse.
+    return int(buf[9]), int(buf[8])
 
 
 def _footprint(pid):
     return _process_memory(pid)[0]
 
 
-def _tree_memory(pid):
+def _tree_memory(pid, reads=None):
     """Count a Metal worker even when the tracked PID is its HTTP frontend."""
     if not pid:
         return None, None
@@ -108,15 +115,58 @@ def _tree_memory(pid):
         if current in seen:
             continue
         seen.add(current)
-        size, rss = _process_memory(current)
-        footprint += size or 0
-        resident += rss or 0
+        size, rss = _process_memory(current, reads)
         count = _children(current, children, C.sizeof(children))
+        if size is None or count < 0:
+            # A short-lived worker can exit after its parent was sampled.
+            try:
+                os.kill(current, 0)
+            except ProcessLookupError:
+                continue
+            raise RuntimeError("Missing live worker memory counters")
+        footprint += size
+        resident += rss
         if count >= len(children):
             raise RuntimeError("Incomplete worker process tree")
         if count > 0:
             pending.extend(children[:count])
     return footprint or None, resident or None
+
+
+def disk_reads(samples):
+    """Observed process disk reads, not total SSD traffic or file-cache hits."""
+    counters = [s["reads"] for s in samples]
+    if not counters or any(c is None for c in counters):
+        return None
+    # Retain the final reading of each exited worker. This still misses
+    # processes born and reaped entirely between samples.
+    latest = {}
+    for row in counters:
+        latest.update(row)
+    return sum(latest.values()) - sum(counters[0].values()) if latest else None
+
+
+def internal_reads():
+    """Whole-device cross-check. Exclude virtual disks and external volumes."""
+    try:
+        entries = plistlib.loads(subprocess.check_output(
+            ["/usr/sbin/ioreg", "-r", "-c", "IONVMeBlockStorageDevice", "-d2", "-a", "-l"],
+            stderr=subprocess.DEVNULL, timeout=2,
+        ))
+        return {
+            child["IORegistryEntryID"]: child["Statistics"]["Bytes (Read)"]
+            for drive in entries
+            if drive.get("Protocol Characteristics", {}).get("Physical Interconnect Location") == "Internal"
+            for child in drive["IORegistryEntryChildren"]
+            if child.get("IOClass") == "IOBlockStorageDriver"
+        }
+    except (OSError, subprocess.SubprocessError, plistlib.InvalidFileException, KeyError, ValueError):
+        return {}
+
+
+def read_delta(before, after):
+    if before and before.keys() == after.keys() and all(after[k] >= v for k, v in before.items()):
+        return sum(after.values()) - sum(before.values())
 
 
 def _valid_watts(value):
@@ -150,14 +200,15 @@ def _integrate(points, start, stop, interval):
     return sum((b - a) * (w1 + w2) / 2 for (a, w1), (b, w2) in zip(clipped, clipped[1:]))
 
 
-def _sample(pid):
-    busy = _competing(pid)
-    footprint, resident = _tree_memory(pid)
+def _sample(pid, *, competition=True):
+    busy = competition and _competing(pid)
+    reads = {}
+    footprint, resident = _tree_memory(pid, reads)
     data = (C.c_int64 * 13)()
     error = _sensor().sample_host(data)
     if error:
         raise RuntimeError(f"Host counter unavailable: sensor.m status {error}")
-    used, occupied, wired, compressed, swap, reads, writes, pressure, thermal, source, low, percent, gpu = (
+    used, occupied, wired, compressed, swap, swapins, writes, pressure, thermal, source, low, percent, gpu = (
         data
     )
     return dict(
@@ -168,7 +219,7 @@ def _sample(pid):
         wired_bytes=wired,
         compressed_bytes=compressed,
         swap_used_bytes=swap,
-        swapin_bytes=reads,
+        swapin_bytes=swapins,
         swapout_bytes=writes,
         pressure=pressure,
         thermal=thermal,
@@ -178,7 +229,30 @@ def _sample(pid):
         gpu_in_use_bytes=gpu,
         process_footprint_bytes=footprint,
         process_resident_bytes=resident,
+        reads=reads if not pid or reads else None,
     )
+
+
+def check_memory(base, sample, physical, *, benchmark=True):
+    """Stop before 16 GB; overlapping Apple unified-memory counters are not additive."""
+    # The launcher may run for hours alongside other apps. Their memory
+    # growth and swap reads invalidate a benchmark, not a normal chat.
+    deltas = ("wired_bytes", "gpu_in_use_bytes")
+    if benchmark:
+        deltas += ("system_used_bytes",)
+    peak = max(
+        sample["process_footprint_bytes"] or 0,
+        sample["process_resident_bytes"] or 0,
+        *(sample[k] - base[k] for k in deltas),
+    )
+    if sample["pressure"] != 1 or sample["system_used_bytes"] >= physical - 1_000_000_000:
+        raise RuntimeError("Memory pressure or less than 1 GB host headroom")
+    if peak >= 15_000_000_000:
+        raise RuntimeError(f"15 GB inference safety threshold reached ({peak} bytes)")
+    # Reading a page previously swapped out (e.g. another app regaining
+    # focus) disqualifies an A/B comparison but isn't new memory pressure.
+    if benchmark and any(sample[k] > base[k] for k in ("swapout_bytes", "swap_used_bytes")):
+        raise RuntimeError("Detected new swap writes or growth")
 
 
 class Measure:
@@ -199,6 +273,7 @@ class Measure:
         self.power_error = None
 
     def __enter__(self):
+        self._drive = internal_reads()
         self._power_process = None
         self._power_thread = None
         self._power_ready = threading.Event()
@@ -262,7 +337,7 @@ class Measure:
                 return
             deadline = max(deadline + self.interval, time.monotonic() + self.interval / 2)
 
-    def wait_idle(self, timeout=240, display=False, warm=False):
+    def wait_idle(self, timeout=240, display=False, warm=False, shared=False):
         """Separate nominal and warm screen-on runs. Never mix thermal states."""
         display = display or warm
         limit = time.monotonic() + timeout
@@ -274,6 +349,11 @@ class Measure:
             if display
             else dict(gpu_scaled_ratio=0.05, gpu_power=0.5, cpu_scaled_ratio=0.20, ane_power=0.5)
         )
+        if shared:
+            # A live desktop can sit at high GPU clocks even while largely
+            # idle. Use duty and power, not clock alone, for diagnostics.
+            n = 6
+            limits = dict(gpu_scaled_ratio=0.12, gpu_power=0.55, cpu_scaled_ratio=0.25, ane_power=0.1)
         while time.monotonic() < limit:
             last = self.power_samples[-n:]
             if self.error or self.power_error:
@@ -282,7 +362,7 @@ class Measure:
                 len(last) == n
                 and len(self.samples) >= n
                 and all(
-                    s["thermal"] == int(warm)
+                    (s["thermal"] in (0, 1) if shared else s["thermal"] == int(warm))
                     and s["pressure"] == 1
                     and not s["inference_busy"]
                     and s["gpu_in_use_bytes"] < 1.75e9
@@ -292,7 +372,7 @@ class Measure:
                 and all(x[k] is not None and x[k] < v for x in last for k, v in limits.items())
             ):
                 return dict(
-                    mode="warm-display" if warm else "display" if display else "quiet",
+                    mode="shared" if shared else "warm-display" if warm else "display" if display else "quiet",
                     samples=n,
                     **{k: max(x[k] for x in last) for k in limits},
                 )
@@ -374,6 +454,8 @@ class Measure:
             thermal_max=max(x["thermal"] for x in s),
             swapin_delta_bytes=end["swapin_bytes"] - start["swapin_bytes"],
             swapout_delta_bytes=end["swapout_bytes"] - start["swapout_bytes"],
+            process_disk_read_bytes=disk_reads(s),
+            internal_nvme_read_bytes=read_delta(self._drive, internal_reads()),
         )
         for key in ("cpu_temp_avg", "gpu_temp_avg"):
             values = [x["temp"].get(key) for x in self.power_samples]

@@ -51,7 +51,7 @@ class ServerTests(unittest.TestCase):
         os.environ.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1")
         from transformers import AutoTokenizer
 
-        model_dir = ROOT / ".local/models/Loyal-Puli-30B"
+        model_dir = ROOT / ".local/models/Loyal-Puli-1.5-30B"
         if not (model_dir / "tokenizer.json").is_file():
             raise unittest.SkipTest("Puli tokenizer not available locally")
         cls.tokenizer = AutoTokenizer.from_pretrained(model_dir, local_files_only=True)
@@ -181,10 +181,17 @@ class ServerTests(unittest.TestCase):
                 self.assertNotIn("Access-Control-Allow-Origin", dict(response_headers))
 
     def test_modes_and_context(self):
-        for mode in ("low", "medium"):
-            request = self.payload(chat_template_kwargs={"reasoning_strength": mode})
+        for options, strength in [
+            ({}, 8),
+            ({"reasoning_effort": "medium"}, 32),
+            ({"reasoning_effort": "high"}, 256),
+            ({"reasoning_effort": "xhigh"}, 512),
+            ({"chat_template_kwargs": {"reasoning_effort": "medium"}}, 32),
+            ({"chat_template_kwargs": {"reasoning_strength": "high"}}, 256),
+        ]:
+            request = self.payload(**options)
             ids, *_ = self.engine.prepare(request)
-            self.assertIn(f"Reasoning strength: {mode}.", self.tokenizer.decode(ids))
+            self.assertIn(f"Reasoning strength: {strength}.", self.tokenizer.decode(ids))
             self.engine.context = len(ids) + 1
             self.assertEqual(self.engine.prepare(request)[1], 1)
             self.engine.context = len(ids)

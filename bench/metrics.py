@@ -1,32 +1,71 @@
 """Native decode rates, kept separate from streamed chunks and request wall time."""
 
 import json
+import math
 import re
 import statistics
 
 
+def _rate(value):
+    if type(value) in (int, float) and 0 < value < math.inf:
+        return value
+
+
 def native_rates(requests, log):
-    # Bracket each rate with its token count. A missing timing must never
-    # shift every later measurement onto the preceding prompt.
-    rates = [q.get("engine_stats", {}).get("decode_tok_s") for q in requests]
-    if not all(rates):
+    counts = [q["usage"].get("completion_tokens") for q in requests]
+    rates = []
+    for q, count in zip(requests, counts):
+        rate = _rate((q.get("engine_stats") or {}).get("decode_tok_s"))
+        timings = q.get("timings")
+        if not rate and isinstance(timings, dict) and type(count) is int:
+            n = timings.get("predicted_n")
+            if type(n) is int and n == count and count > 0:
+                rate = _rate(timings.get("predicted_per_second"))
+        rates.append(rate)
+
+    # Match the entire batch, including warmup. Never shift a later timing
+    # onto an earlier request or replace a rate from the response itself.
+    if not all(rates) and all(type(n) is int and n > 0 for n in counts):
         patterns = (
-            r"Done · request \d+ .*?· output (\d+) · .*?· ([\d.]+) tok/s",
-            r"Puli decode: (\d+) tokens, ([\d.]+) tok/s",
-            r"(?<!prompt )eval time =[^\n]*?ms /\s+(\d+) tokens .*?([\d.]+) tokens per second",
+            r"Done · request \d+ .*?· output (\d+) · .*?· (\S+) tok/s",
+            r"Puli decode: (\d+) tokens, (\S+) tok/s",
+            r"(?<!prompt )eval time =[^\n]*?ms /\s+(\d+) tokens .*?,\s*(\S+) tokens per second",
         )
-        counts = [q["usage"].get("completion_tokens") for q in requests]
         for pattern in patterns:
             matches = re.findall(pattern, log)
             if [int(n) for n, _ in matches] == counts:
-                rates = [float(value) for _, value in matches]
+                for i, (_, value) in enumerate(matches):
+                    if not rates[i] and re.fullmatch(r"\d+(?:\.\d+)?", value):
+                        rates[i] = _rate(float(value))
                 break
     for q, rate in zip(requests, rates):
         if rate:
             q["decode_tps"] = rate
     # Request zero is always the warmup.
-    samples = [r for r in rates[1:] if r]
-    return statistics.median(samples) if samples and len(samples) == len(requests) - 1 else None
+    return statistics.median(rates[1:]) if len(rates) > 1 and all(rates[1:]) else None
+
+
+def summarize_rates(result, log):
+    """Keep timings on individual requests, but don't rank incomplete or mixed batches."""
+    panel = result["requests"][1:]
+    native = native_rates(result["requests"], log)
+    complete = (
+        result["mode"] in ("panel", "structured")
+        and not result.get("error")
+        and result.get("warmup") == "GREEN"
+        and len(panel) == 6
+        and all(
+            r["finish"] in ("length", "stop")
+            and not r["tools"]
+            and r.get("found", True)
+            and (r["usage"].get("completion_tokens") or 0) >= 32
+            for r in panel
+        )
+    )
+    result["median_decode_tps"] = native if complete else None
+    result["median_tps"] = (
+        statistics.median(r["tps"] for r in panel) if complete and all(r["tps"] for r in panel) else None
+    )
 
 
 def structured_cases():

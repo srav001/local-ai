@@ -23,7 +23,7 @@ def positive(x):
 def footprint(resource):
     """Peak memory signal, not a sum of overlapping unified-memory counters."""
     peaks = [resource.get(k + "_peak_bytes") or 0 for k in ("process_footprint", "process_resident")]
-    for k in ("gpu_in_use", "wired"):
+    for k in ("gpu_in_use", "wired", "system_used"):
         base, peak = (resource.get(k + s) for s in ("_baseline_bytes", "_peak_bytes"))
         if base is not None and peak is not None:
             peaks.append(peak - base)
@@ -72,6 +72,8 @@ def load_runs(ledger, ids):
 def _issues(run, config, panel):
     r = run.get("resource", {})
     issues = []
+    if config.get("shared") or run.get("diagnostic"):
+        issues.append("diagnostic run")
     if config.get("mobile") is not False or r.get("power_source") != "AC":
         issues.append("mobile or unverified AC")
     if (
@@ -117,24 +119,26 @@ def _issues(run, config, panel):
         active = sum(busy) / len(busy) if busy and None not in busy else r["gpu_active_ratio_mean"]
         if active < 0.60:
             issues.append("GPU mean busy <60%")
-    if footprint(r) > 15e9:
+    if run.get("warmup") != "GREEN":
+        issues.append("failed or missing warmup")
+    if footprint(r) >= 15e9:
         issues.append("memory signal exceeded 15 GB")
     if not run.get("idle"):
         issues.append("no recorded pre-run idle gate")
     if run.get("mode") != "panel" or config.get("mode") != "panel" or len(panel) != N:
         issues.append("not exactly six panel requests")
     if any(
-        not p.get("finish")
+        p.get("finish") not in ("stop", "length")
         or p.get("tools")
         or not p.get("text")
         and not p.get("reasoning")
-        or not positive(p.get("tps"))
+        or not positive(p.get("wall"))
         or not positive(p.get("ttft"))
-        or p.get("usage", {}).get("completion_tokens", 0) < 32
+        or (p.get("usage", {}).get("completion_tokens") or 0) < 32
         or not positive(p.get("usage", {}).get("prompt_tokens"))
         for p in panel
     ):
-        issues.append("invalid or missing decode/TTFT/usage/output sample")
+        issues.append("invalid or missing wall/TTFT/usage/output sample")
     return issues
 
 
@@ -186,7 +190,8 @@ def compare(runs, configs, adjacent=True):
             ]
         return [p.get(key) for p in panel]
 
-    for key in ("delivered_tps", "tps", "ttft", "j/token"):
+    decode = "decode_tps" if all(positive(p.get("decode_tps")) for panel in panels for p in panel) else "tps"
+    for key in ("delivered_tps", "wall", decode, "ttft", "j/token"):
         rows = [values(panel, key) for panel in panels]
         medians = [median(row) if len(row) == N and all(positive(x) for x in row) else None for row in rows]
         output["metrics"][key] = medians
@@ -200,21 +205,24 @@ def compare(runs, configs, adjacent=True):
     if matched:
 
         def answer(p):
-            return p.get("text"), p.get("reasoning"), p.get("finish"), p.get("tools")
+            return p.get("text"), p.get("reasoning"), p.get("finish"), p.get("usage", {}).get("completion_tokens")
 
         output["exact"] = {
             label: sum(answer(a) == answer(b) for a, b in zip(panels[i], panels[j]))
             for label, i, j in (("B/A0", 1, 0), ("B/A1", 1, 2), ("A1/A0", 2, 0))
         }
-    for key in ("delivered_tps", "tps", "ttft"):
+        if min(output["exact"].values()) != N:
+            issues.append("ordered completion counts, text, reasoning or finishes differ")
+    for key in ("delivered_tps", "wall", "ttft"):
         if abs(output["drift"].get(key, math.inf)) > 0.05:
             issues.append(f"{key} control drift >5% or unavailable")
         if key not in output["ratios"]:
             issues.append(f"missing paired {key} ratios")
-        elif any((r[0] > 1.03 if key == "ttft" else r[0] < 0.97) for r in output["ratios"][key][:2]):
+        elif any((r[0] > 1.03 if key != "delivered_tps" else r[0] < 0.97) for r in output["ratios"][key][:2]):
             issues.append(f"candidate median {key} regression >3% vs control")
     output["speed_win"] = not issues and all(
-        r[1] > 1 for key in ("delivered_tps", "tps") for r in output["ratios"][key][:2]
+        rate[1] > 1 and wall[2] < 1
+        for rate, wall in zip(output["ratios"]["delivered_tps"][:2], output["ratios"]["wall"][:2])
     )
     output["energy_win"] = (
         not issues
@@ -263,7 +271,7 @@ def print_comparison(runs, result):
     print("Speed: " + ("supported improvement" if result["speed_win"] else "no qualifying speed win"))
     print("Energy/token: " + ("supported reduction" if result["energy_win"] else "no qualifying reduction"))
     print("Memory and energy non-regression: " + ("passed" if result["resource_gate"] else "not established"))
-    print("delivered_tps includes prefill; tps estimates speed after the first streaming chunk.")
+    print("delivered_tps includes prefill; decode_tps is native, tps is a post-first-chunk estimate only.")
     print("Energy is request-window whole-system J/token, not energy per successful task.")
     print("Fixed panel order and prompt-token counts are checked; older ledger rows have no prompt hashes.")
     print(

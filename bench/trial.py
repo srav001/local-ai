@@ -20,8 +20,8 @@ import time
 import urllib.request
 from urllib.parse import urlsplit
 
-from measure import Measure, _sample
-from metrics import exact_json, native_rates, structured_cases
+from measure import Measure, _sample, check_memory
+from metrics import exact_json, structured_cases, summarize_rates
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNS = ROOT / ".local/bench"
@@ -68,7 +68,7 @@ def request(model, messages, limit, tools=None, url=URL, guard=None, timeout=180
     answer, reasoning, calls, usage, finish = "", "", {}, {}, None
     start, first = clock(), None
     chunks = 0
-    engine_stats = {}
+    engine_stats, timings = {}, {}
     try:
         conn.request(
             "POST", "/v1/chat/completions", json.dumps(data).encode(), {"Content-Type": "application/json"}
@@ -82,6 +82,7 @@ def request(model, messages, limit, tools=None, url=URL, guard=None, timeout=180
                     continue
                 body = line[5:].strip()
                 if body == b"[DONE]":
+                    stop = clock()
                     break
                 event = json.loads(body)
                 if event.get("error"):
@@ -89,6 +90,8 @@ def request(model, messages, limit, tools=None, url=URL, guard=None, timeout=180
                 usage = event.get("usage") or usage
                 if event.get("fermion_stats"):
                     engine_stats = event["fermion_stats"]
+                if event.get("timings"):
+                    timings = event["timings"]
                 for ch in event.get("choices") or []:
                     finish = ch.get("finish_reason") or finish
                     delta = ch.get("delta") or {}
@@ -103,6 +106,8 @@ def request(model, messages, limit, tools=None, url=URL, guard=None, timeout=180
                             c[k] += tool.get("function", {}).get(k) or ""
                     if first is None and (answer or reasoning or calls):
                         first = clock()
+            else:
+                raise RuntimeError("Incomplete stream: missing [DONE]")
     finally:
         done.set()
         if guard:
@@ -110,7 +115,6 @@ def request(model, messages, limit, tools=None, url=URL, guard=None, timeout=180
         conn.close()
         if errors:
             raise errors[0]
-    stop = clock()
     count = usage.get("completion_tokens")
     # SSE chunks are not tokens. Keep the post-first-chunk rate as an estimate;
     # use all delivered tokens per request second for cross-engine comparisons.
@@ -131,6 +135,7 @@ def request(model, messages, limit, tools=None, url=URL, guard=None, timeout=180
         tools=list(calls.values()),
         finish=finish,
         **({"engine_stats": engine_stats} if engine_stats else {}),
+        **({"timings": timings} if timings else {}),
         **({"attribution": attribution} if attribution else {}),
     )
 
@@ -244,7 +249,7 @@ def run(args):
         config["opencode"] = json.loads((ROOT / "opencode.json").read_text())
     (RUNS / "configs" / (name + ".json")).write_text(json.dumps(config, indent=2))
     result = dict(name=name, model=args.model, mode=args.mode, requests=[])
-    result["diagnostic"] = args.mobile
+    result["diagnostic"] = args.mobile or getattr(args, "shared", False)
     initial = _sample(None)
     if not args.mobile and (
         initial["power_source"] != "AC"
@@ -262,40 +267,30 @@ def run(args):
     if args.mobile and initial["inference_busy"]:
         raise SystemExit("Another local inference process is active; not starting a second workload.")
 
+    checked = 0
+    physical = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+
     def guard():
+        nonlocal checked
         if m.error or (m.power_error and not args.mobile):
             raise RuntimeError(m.error or m.power_error)
-        s = m.samples[-1]
-        if s["inference_busy"]:
-            raise RuntimeError("Another inference process started")
-        if clock() - s["t"] > 3 * m.interval:
+        end = len(m.samples)
+        if clock() - m.samples[end - 1]["t"] > 3 * m.interval:
             raise RuntimeError("Stale resource monitor")
-        residency = max(
-            s["process_footprint_bytes"] or 0,
-            s["process_resident_bytes"] or 0,
-            s["wired_bytes"] - initial["wired_bytes"],
-            (s["gpu_in_use_bytes"] or 0) - (initial["gpu_in_use_bytes"] or 0),
-        )
-        # Compression can briefly trigger a warning during load. Never dispatch
-        # work until memory is normal, or tolerate critical pressure or swap.
-        loading = "startup_s" not in result
-        warning = s["pressure"] > 1 and (
-            not args.mobile
-            or not loading
-            or (len(m.samples) >= 9 and all(a["pressure"] > 1 for a in m.samples[-9:]))
-        )
-        thermal_bad = s["thermal"] > 1 if args.mobile else s["thermal"] != int(args.warm_display)
-        if (
-            warning
-            or s["pressure"] >= 4
-            or thermal_bad
-            or residency > 15_000_000_000
-            or s["swapout_bytes"] > initial["swapout_bytes"]
-            or s["power_source"] != initial["power_source"]
-            or s["power_profile"] != initial["power_profile"]
-            or (s["power_source"] == "battery" and (s["battery_percent"] or 0) <= 30)
-        ):
-            raise RuntimeError("Resource limit or power source change: " + str(s))
+        # Check every new sample, including brief pressure spikes between calls.
+        for s in m.samples[checked:end]:
+            if s["inference_busy"]:
+                raise RuntimeError("Another inference process started")
+            check_memory(initial, s, physical)
+            thermal_bad = s["thermal"] > 1 if result["diagnostic"] else s["thermal"] != int(args.warm_display)
+            if (
+                thermal_bad
+                or s["power_source"] != initial["power_source"]
+                or s["power_profile"] != initial["power_profile"]
+                or (s["power_source"] == "battery" and (s["battery_percent"] or 0) <= 30)
+            ):
+                raise RuntimeError("Thermal state or power change: " + str(s))
+        checked = end
 
     def ask(messages, limit, tools=None):
         guard()
@@ -329,7 +324,8 @@ def run(args):
             try:
                 with Measure(sample_interval=0.5) as before:
                     result["idle"] = before.wait_idle(
-                        timeout=args.idle_timeout, display=args.display, warm=args.warm_display
+                        timeout=args.idle_timeout, display=args.display, warm=args.warm_display,
+                        shared=getattr(args, "shared", False),
                     )
             except RuntimeError as error:
                 result.update(error=str(error), resource=before.result, stage="preflight")
@@ -344,7 +340,7 @@ def run(args):
                 or initial["pressure"] != 1
             ):
                 raise RuntimeError("Preflight changed while waiting")
-        m = Measure(sample_interval=0.5)
+        m = Measure(sample_interval=0.25)
         try:
             with m:
                 guard()
@@ -417,10 +413,18 @@ def run(args):
             result["error"] = str(error)
             print("ERROR", error, flush=True)
         finally:
+            if "error" not in result:
+                try:
+                    guard()  # Include samples taken on monitor exit, before waiting for shutdown.
+                except RuntimeError as error:
+                    result["error"] = str(error)
             if p and p.poll() is None:
                 p.send_signal(signal.SIGINT)
                 p.wait(timeout=90)
             result["resource"] = m.result
+            if m.result["swapin_delta_bytes"]:
+                result["diagnostic"] = True
+                print("Diagnostic only: system swap reads during trial.")
             if m.result["competing_inference"] or m.result["sample_error"]:
                 result.setdefault("error", "Inference overlap or missing host samples")
             if not args.mobile and not m.result["coverage_ok"]:
@@ -435,17 +439,9 @@ def run(args):
                 for key, metric in (("gpu_active_ratio", "gpu_busy"), ("gpu_freq_mhz", "gpu_mhz")):
                     values = [x[key] for x in window if x[key] is not None]
                     r[metric] = statistics.mean(values) if values else None
-            speeds = [
-                r["tps"]
-                for r in result["requests"][1:]
-                if r["tps"] and not r["tools"] and r["usage"].get("completion_tokens", 0) >= 32
-            ]
-            result["median_tps"] = statistics.median(speeds) if speeds else None
-            if result["requests"]:
-                native = native_rates(result["requests"], log.read_text(errors="replace"))
-                result["median_decode_tps"] = native
-                if native is not None:
-                    print(f"Generation excluding warmup (median): {native:.2f} tokens/s")
+            summarize_rates(result, log.read_text(errors="replace"))
+            if result["median_decode_tps"]:
+                print(f"Generation excluding warmup (median): {result['median_decode_tps']:.2f} tokens/s")
             if completed := result.get("tasks"):
                 clean = sum(t["success"] for t in completed)
                 print(
@@ -502,6 +498,7 @@ if __name__ == "__main__":
     conditions.add_argument("--mobile", action="store_true")
     conditions.add_argument("--display", action="store_true")
     conditions.add_argument("--warm-display", action="store_true")
+    conditions.add_argument("--shared", action="store_true", help="AC diagnostics alongside other desktop apps")
     parser.add_argument("--idle-timeout", type=int, default=480)
     parser.add_argument("--tokens", type=int, default=112)
     parser.add_argument("--words", type=int, nargs="+", default=[8050, 16000])
@@ -524,7 +521,7 @@ if __name__ == "__main__":
             parser.error("--profile already specifies the server command")
         args.model, args.command = profile_command(args.profile)
     if args.model == "puli":
-        print("Powered by Loyal Puli 30B by Loyal — https://loyal.ai", flush=True)
+        print("Powered by Loyal Puli 1.5 30B by Loyal — https://loyal.ai", flush=True)
     if not args.command:
         parser.error("provide the server command after --")
     RUNS.mkdir(parents=True, exist_ok=True)

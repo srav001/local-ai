@@ -30,6 +30,7 @@ def fixture():
                 name="trial-" + label,
                 mode="panel",
                 requests=[{}] + panel,
+                warmup="GREEN",
                 idle={"gpu_power": 0.1},
                 resource=dict(
                     power_source="AC",
@@ -88,10 +89,42 @@ class CompareTests(unittest.TestCase):
     def test_ci_crossing_no_improvement(self):
         runs, cfg = fixture()
         for p, t in zip(runs[1]["requests"][1:], (15, 15, 21, 21, 25, 25)):
-            p["tps"] = t
+            p["wall"] = 100 / t + 0.1
         result = compare(runs, cfg)
-        self.assertLessEqual(result["ratios"]["tps"][0][1], 1)
+        self.assertLessEqual(result["ratios"]["delivered_tps"][0][1], 1)
         self.assertFalse(result["speed_win"])
+
+    def test_decode_is_diagnostic_only(self):
+        runs, cfg = fixture()
+        for run in runs:
+            for p in run["requests"][1:]:
+                p.update(decode_tps=21, wall=5)
+        result = compare(runs, cfg)
+        self.assertFalse(result["speed_win"])
+        self.assertEqual(result["metrics"]["decode_tps"], [21] * 3)
+        del runs[1]["requests"][1]["decode_tps"]
+        result = compare(runs, cfg)
+        self.assertNotIn("decode_tps", result["metrics"])
+        self.assertFalse(result["speed_win"])
+
+    def test_unusable_batches(self):
+        for change in ({"warmup": "RED"}, {"diagnostic": True}):
+            runs, cfg = fixture()
+            runs[1].update(change)
+            result = compare(runs, cfg)
+            self.assertFalse(result["speed_win"] or result["energy_win"] or result["resource_gate"])
+
+    def test_lossless_requires_identical_outputs(self):
+        for field in ("text", "reasoning", "finish", "completion_tokens"):
+            runs, cfg = fixture()
+            p = runs[1]["requests"][1]
+            if field == "completion_tokens":
+                p["usage"][field] -= 1
+            else:
+                p[field] = "changed"
+            result = compare(runs, cfg)
+            self.assertEqual(result["exact"]["B/A0"], 5)
+            self.assertFalse(result["speed_win"] or result["energy_win"] or result["resource_gate"])
 
     def test_unified_memory_and_incomplete_metadata(self):
         runs, cfg = fixture()
@@ -142,7 +175,7 @@ class CompareTests(unittest.TestCase):
     def test_drift_and_missing_energy(self):
         runs, cfg = fixture()
         for p in runs[2]["requests"][1:]:
-            p["tps"] = 22
+            p["wall"] = 4.6
         self.assertFalse(compare(runs, cfg)["speed_win"])
         runs, cfg = fixture()
         del runs[1]["requests"][1]["energy_j"]

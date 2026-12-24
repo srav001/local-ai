@@ -25,13 +25,23 @@
         },
         "puli": {
           "modelID": "puli",
-          "name": "Powered by Loyal Puli 30B by Loyal",
+          "name": "Powered by Loyal Puli 1.5 30B by Loyal",
           "capabilities": {"tools": true, "input": ["text"], "output": ["text"], "reasoning": {"supported": false}},
           "limit": {"context": 16384, "input": 14336, "output": 2048},
           "variants": [
-            { "id": "fast", "body": { "temperature": 0, "chat_template_kwargs": { "reasoning_strength": "low" } } },
+            { "id": "fast", "body": { "temperature": 0, "reasoning_effort": "low" } },
+            { "id": "think", "body": { "temperature": 0, "reasoning_effort": "medium" } }
+          ]
+        },
+        "glimmer-3bit": {
+          "modelID": "glimmer-3bit",
+          "name": "Muse Glimmer 1.5 30B · Magnitude · 3-bit · 16K",
+          "capabilities": {"tools": true, "input": ["text"], "output": ["text"], "reasoning": {"supported": false}},
+          "limit": {"context": 16384, "input": 14336, "output": 2048},
+          "variants": [
+            { "id": "fast", "body": { "temperature": 0, "reasoning_effort": "low" } },
             { "id": "think", "body": {
-              "temperature": 0, "chat_template_kwargs": { "reasoning_strength": "medium" }
+              "temperature": 1, "top_p": 0.95, "top_k": 64, "min_p": 0, "reasoning_effort": "medium"
             } }
           ]
         },

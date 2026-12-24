@@ -61,6 +61,7 @@ int sample_host(int64_t *out) {
 
 #import <libproc.h>
 #import <sys/resource.h>
+#import <unistd.h>
 
 // The router can launch a Python worker which in turn starts a Metal engine.
 int descends_from(pid_t process, pid_t ancestor) {
@@ -83,17 +84,22 @@ static bool large_workload(pid_t pid) {
     return usage.ri_phys_footprint >= limit || usage.ri_resident_size >= limit;
 }
 
-int inference_pids(int *matches, int capacity) {
+int inference_pids(int *matches, int capacity, pid_t session) {
     int size = proc_listallpids(NULL, 0) + 64;
     pid_t *pids = calloc(size, sizeof(pid_t));
     if (!pids) return -1;
     int n = proc_listallpids(pids, size * sizeof(pid_t));
     int count = 0;
     for (int i = 0; i < n && count < capacity; i++) {
+        if (session) {
+            if (pids[i] > 1 && pids[i] != session && getsid(pids[i]) == session)
+                matches[count++] = pids[i];
+            continue;
+        }
         char name[128];
         if (large_workload(pids[i]) ||
             (proc_name(pids[i], name, sizeof(name)) > 0 &&
-             (!strcmp(name, "llama-server") || !strcmp(name, "SkydiveEngine") ||
+             (!strcmp(name, "llama-server") || !strncmp(name, "SkydiveEngine", sizeof("SkydiveEngine") - 1) ||
               !strcmp(name, "tensorfold-native")))) matches[count++] = pids[i];
     }
     free(pids);

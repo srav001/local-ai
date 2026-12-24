@@ -17,10 +17,12 @@ def load(path):
     native = module_from_spec(spec)
     spec.loader.exec_module(native)
 
+    # MLX allocation guidance, not a process-wide memory cap.
+    mx.set_memory_limit(14 << 30)
     mx.set_cache_limit(128 << 20)
     # Keep the 6.25 GB Metal layout reclaimable instead of allocating a
     # second private copy on every load. The original checkpoint is unchanged.
-    weights = Path(__file__).resolve().parents[1] / ".local/profiles/puli-metal.u32"
+    weights = Path(__file__).resolve().parents[1] / f".local/profiles/{path.name}-metal.u32"
     words = np.memmap(weights, dtype=np.uint32, mode="r")
     offset = 0
 
@@ -46,8 +48,7 @@ def load(path):
 
 
 def generate(model, ids, limit, *, temperature, top_p, check_client):
-    # Puli's optional DFlash code imports an older MLX-LM API. Use the same
-    # non-draft sampling rules here without importing a second MLX runtime.
+    # Keep the upstream top-64 sampling rules while reusing prompt state.
     def pick(y):
         if not temperature or not top_p:
             return y.argmax(-1)

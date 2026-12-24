@@ -91,7 +91,7 @@ def binary(asset, check):
 
 
 def puli_layout(directory, layout, check):
-    target = LOCAL / "profiles" / "puli-metal.u32"
+    target = LOCAL / "profiles" / f"{directory.name}-metal.u32"
     for module in ("engine.py", "server.py"):
         if not (ROOT / "puli" / module).is_file():
             raise SystemExit(f"Missing local Puli runner: puli/{module}")

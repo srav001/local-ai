@@ -51,5 +51,5 @@ def convert(model, destination):
 
 
 if __name__ == "__main__":
-    print("Powered by Loyal Puli 30B by Loyal — https://loyal.ai", flush=True)
+    print("Powered by Loyal Puli 1.5 30B by Loyal — https://loyal.ai", flush=True)
     convert(Path(sys.argv[1]), Path(sys.argv[2]))

@@ -87,6 +87,21 @@ class RestoreTests(unittest.TestCase):
             restore.checkpoint(models["new"], None, None, verified)
         self.assertTrue((restore.model_path(models["new"]) / "b").samefile(src))
 
+    def test_puli_never_reuses_another_checkpoints_layout(self):
+        (self.root / "puli").mkdir()
+        for module in ("engine.py", "server.py"):
+            (self.root / "puli" / module).touch()
+        model = restore.LOCAL / "models" / "new"
+        profiles = restore.LOCAL / "profiles"
+        profiles.mkdir(parents=True)
+        layout = dict(size=3, sha256=hashlib.sha256(b"new").hexdigest())
+        for name in ("puli-metal.u32", "old-metal.u32"):
+            (profiles / name).write_bytes(b"old")
+        with self.assertRaisesRegex(SystemExit, "new-metal"):
+            restore.puli_layout(model, layout, "quick")
+        (profiles / "new-metal.u32").write_bytes(b"new")
+        restore.puli_layout(model, layout, "full")
+
     def test_shared_shard(self):
         data = b"same table"
         digest = hashlib.sha256(data).hexdigest()

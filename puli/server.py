@@ -1,4 +1,4 @@
-"""Local OpenAI Chat Completions adapter for packed Loyal Puli 30B."""
+"""Local OpenAI Chat Completions adapter for packed Loyal Puli 1.5 30B."""
 
 import argparse
 import copy
@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 MODEL = "puli"
-CREDIT = "Powered by Loyal Puli 30B by Loyal"
+CREDIT = "Powered by Loyal Puli 1.5 30B by Loyal"
 STOP_IDS = {200001, 200008}
 MAX_BODY = 4 << 20
 ROOT = Path(__file__).resolve().parents[1]
@@ -214,9 +214,15 @@ class Engine:
         kwargs = request.get("chat_template_kwargs")
         if kwargs is not None and not isinstance(kwargs, dict):
             raise RequestError("chat_template_kwargs must be an object")
-        strength = (kwargs or {}).get("reasoning_strength") or request.get("reasoning_effort") or "low"
-        if strength not in ("low", "medium", "high", "xhigh"):
-            raise RequestError("Use low, medium, high or xhigh reasoning strength")
+        kwargs = kwargs or {}
+        effort = (
+            request.get("reasoning_effort")
+            or kwargs.get("reasoning_effort")
+            or kwargs.get("reasoning_strength")
+            or "low"
+        )
+        if effort not in ("low", "medium", "high", "xhigh"):
+            raise RequestError("Use low, medium, high or xhigh reasoning effort")
         requested = request.get("max_completion_tokens")
         if requested is None:
             requested = request.get("max_tokens")
@@ -233,7 +239,7 @@ class Engine:
                 tools=tools,
                 tokenize=True,
                 return_dict=False,
-                reasoning_strength=strength,
+                reasoning_effort=effort,
                 add_generation_prompt=True,
                 response_format=request.get("response_format"),
             )
@@ -456,7 +462,7 @@ def main():
     from engine import load, generate
     from transformers import AutoTokenizer
 
-    model_dir = ROOT / ".local/models/Loyal-Puli-30B"
+    model_dir = ROOT / ".local/models/Loyal-Puli-1.5-30B"
     print(CREDIT + " — https://loyal.ai", flush=True)
     tokenizer = AutoTokenizer.from_pretrained(model_dir, local_files_only=True)
     engine = Engine(tokenizer, load(model_dir), generate, args.context)
