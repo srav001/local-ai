@@ -24,7 +24,7 @@ For the smallest setup use `--model code`. Only an explicit `--all` selects the 
 | --- | --- | ---: | --- |
 | **Default** · [Inkling 2 Mini](https://huggingface.co/AtomicChat/Inkling-2-Mini-GGUF) · AD-IQ2_M | [Splash 1.9.1](https://github.com/incoai/splash/releases/tag/1.9.1) · DFlash2 | 16K | `inkling` |
 | [Inkling 2 Mini](https://huggingface.co/InterpreticAI/Inkling-2-Mini-GGUF) · Q4_K_M | Splash · DFlash2 · SSD | 16K | `inkling-q4` |
-| **Primary** · [Loyal Puli 30B](https://huggingface.co/LoyalAI/Loyal-Puli-30B) · Muse Glimmer 1.5 | MLX · native ternary | 16K | `puli` |
+| **Primary** · [Loyal Puli 1.0 30B](https://huggingface.co/LoyalAI/Loyal-Puli-30B) · [original Muse Glimmer](https://huggingface.co/LoyalAI/Loyal-Puli-30B/blob/4050012f91e3fb088446b4938b4fbb3553564bc0/pack.json) | MLX · native ternary | 16K | `puli` |
 | **Preferred Qwen4** · [Qwen4 35B-A3B](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF) · UD-Q4_K_M | Splash · DFlash2 · SSD | 32K | `qwen4` |
 | Qwen4 35B-A3B · compact UD-IQ2_M | Splash · DFlash2 · SSD | 32K | `qwen4-iq2` |
 | **Optional** · [Neutrino-2](https://huggingface.co/FermionResearch/Neutrino-2) · compressed Inkling | [Fermion 0.3.24](https://pypi.org/project/fermion-research/0.3.24/) · v4 draft · Fermion-KV | 32K | `neutrino-2` |
