@@ -1,0 +1,396 @@
+{
+  "assets": [
+    {
+      "url": "https://github.com/mostlygeek/llama-swap/releases/download/v286/llama-swap_286_darwin_arm64.tar.gz",
+      "sha256": "e6711fbe1731db39bba6758acbcdf06b67c81b1b1702bc81a73e62f9248063c5",
+      "destination": "swap",
+      "exe": "llama-swap",
+      "files": {
+        "llama-swap": "db577a5a0b6d4fdfbbb708b43b5b8ab088f0ecc5a60876b932a6fc45905657b8"
+      }
+    },
+    {
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13665/llama-b13665-bin-macos-arm64.tar.gz",
+      "sha256": "14bbc8c4fb70ce519b6c3b6483284b8b55bf2faafe376ef278155960573b4fb7",
+      "destination": "llama",
+      "exe": "llama-server",
+      "files": {
+        "llama-server": "b98ac18a32c1f421253cdf26b304884469a9f40f585d1bab8579544ca3a3108f",
+        "libggml-base.1.dylib": "7d5e5eba02ff2fafd00bad92a2c2f923dfe9b6f3f35c57795f02f476bd3c5b51",
+        "libggml-rpc.1.dylib": "36e2ea47816ee35d75dd6c0b0833f9cfac814a4570c9876ff4bef3140a744a0e",
+        "libggml-metal.1.dylib": "3478357c38a7b1d6cd0d6ddb4be28bd8c6f5b5811601e6bf21de454b80752381",
+        "libggml-blas.1.dylib": "9efcc513016dfb65996c12e273a3b1b601b1de63d9bfe42f882c24a605efbeca",
+        "libggml-cpu.1.dylib": "aba4ffd66c8e370d6560f9ecc7848d511457028f873ac734dad5e5176b3f9021",
+        "libggml.1.dylib": "ebac3289a44b9b2cb882515a84145490b7b6457c1a668bdaaae4a5d7621faf3a",
+        "libllama.1.dylib": "372e7f6302dcc990e034765df18b3990f4ab15062292ad3450d74f6a456ce452",
+        "libmtmd.1.dylib": "7b39b58b059bbe346cf75ff1baf112dd40bbe4fe6bccd512b6d872592de37fc1",
+        "libllama-common.1.dylib": "fa28d71bf4fa0be3a9ec357b296bdc6fd6fc9522b3c52f7d88732a7346aafa32",
+        "libllama-server-impl.dylib": "f382a2898fb8cb6e85590de8671977cb79decd09398bd26d7305b14db0cddc8d"
+      },
+      "strip": 1,
+      "profiles": [
+        "expert"
+      ]
+    },
+    {
+      "url": "https://github.com/incoai/splash/releases/download/1.9.1/splash-1.9.1-arm64-macos26.tar.gz",
+      "sha256": "67166819ab453bf2ffa222d77ff50bfbe1e08e7b7c54a100a3606fe1c158df94",
+      "destination": "splash-1.9.1-arm64-macos26",
+      "exe": "python/bin/python3",
+      "strip": 1,
+      "files": {
+        "python/bin/python3": "7710b0490e6af648676d7ad163fa1d54bffb75d8505162609a1c3c9b76e1929d",
+        "install/launcher.py": "bead6a0ac832577db646247658055594838c83c73e3f662a4b4c348bca5fa526",
+        "install/local.py": "312b20e0d9c31eff3bb37e7595d5115e844846ca4b9b1e9ca600a8b50630bb34",
+        "server/server.py": "1c303f15a5e0e7c1daf3a93d936ec9246ba8ae8c81e93a1354f64b3fe7e0effc",
+        "server/http_security.py": "d5078ec612e35c4c628d0f42d8d0e4568894a9450e74754522fd310eaac95304",
+        "server/frontend.py": "8263dc7bf607ccd859fc4e1cffa63a59a83d25c06b44dc75afe3155a16b1770d",
+        "server/dialects/openai.py": "935ada7a0167aeeb991f70ff027fe2e9ed1ecce94b9147cc6a2487a98d27528b",
+        "engine/splash": "4b01b9e259726f3ba317e744fc5011b0c7e75bf283c9505ca11a1adfe7a2a8a0",
+        "engine/splash.metallib": "770855e76036797dc2e8ddb29481d75571899ebd9bdd557b3958115b6e46d89f",
+        "engine/host-step.metallib": "8e177c753e2051cd8a31c79bf031b3fae8daf04f5564ced9fc37db064bdfe51a"
+      },
+      "profiles": [
+        "inkling",
+        "inkling-u3",
+        "inkling-u2",
+        "inkling-q4",
+        "qwen4-iq2",
+        "qwen4"
+      ]
+    },
+    {
+      "url": "https://files.pythonhosted.org/packages/e5/51/5e1ade1956b441462e7fea758502f24b1b0d9672c788fbd8a8d0eb38f318/fermion_research-0.3.24-py3-none-any.whl",
+      "sha256": "6e6b6b3fddc6a3f366f4689f8160c419a532d159edf00f3ac5fa39b5bf87f75d",
+      "destination": "fermion-0.3.24",
+      "files": {
+        "fermion/__init__.py": "84469b14dda3f9fc06087fd151a33119410595950c20de0440b8a58a79d320b5",
+        "fermion/_brand.py": "6c599e27a1e26d0e3cbf0eae1144ad9bb290d70ee7b70f354ce43896aae9c40a",
+        "fermion/_neutrino2/profiles.py": "57269c7181d8f1d33ce45ba32d37074fcd2c4b0a2ae3c32c66ff4534e7abc961",
+        "fermion/_neutrino2/runtime.py": "2002fa587b9244e7806949a581ed377c30b41826a59b694a780877b1d780a05f",
+        "fermion/_neutrino2/server.py": "0b6ec0bc66b0d37d2dd0598eafec2c49c2c6c80ca486d597b58235a76e2f4fc5",
+        "fermion/_neutrino2/engine.py": "1ff9ecdceb5976a2b7fc324b29106873f87f4faa6aeeaf38290cf10a79d00607",
+        "fermion/_neutrino2/scheduler.py": "22c43695d5ee42c58a9c3b2f4aba52de7ae59d404648ae1489babdb79dcea944",
+        "fermion/_neutrino2/tokenizer/chat_template.jinja": "18f3ff78355dddd4fb08c419d083815c914d241d771b338c939d0ad64775caea",
+        "fermion/_neutrino2/tokenizer/tokenizer.json": "7f332727f9a3f093dd452a39cc978e6757627e5dad1b0673aa4e75174f236dd6",
+        "fermion/_neutrino2/native/libfermion_n2.dylib": "e5c48e9027f786d51c19fb844263a4bceab93dd27f08a98578914a9c244bd091",
+        "fermion/_neutrino2/native/fermion_n2.metallib": "93a3d48fd3a5e5af53f476c6b209f8107dac8de44eb4735339b12d38187457e4",
+        "fermion/_neutrino2/native/SHA256SUMS.txt": "7afd74605d0d6118ccb18febde41bf487e4c510346b87d52b361e28b7d8eba6d"
+      },
+      "profiles": [
+        "neutrino-2"
+      ]
+    }
+  ],
+  "models": {
+    "inkling": {
+      "id": "AtomicChat/Inkling-2-Mini-GGUF",
+      "revision": "412917a4dbf42232b5366e00e5913926e63f2973",
+      "files": {
+        "Inkling-2-Mini-AD-IQ2_M.gguf": "7321d77bd62fb1b4ee620ec12e677a4b4b99668d083c1e6e350fd1c3376e29bf",
+        "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "README.md": "8bea14d2ffc69a3ddc0a8c1d01b06b8b95d643f5c3ddc61e29ed9e0281edaad9"
+      },
+      "weights": {
+        "Inkling-2-Mini-AD-IQ2_M.gguf": 8665091680
+      },
+      "draft": "inkling"
+    },
+    "puli": {
+      "id": "LoyalAI/Loyal-Puli-30B",
+      "revision": "4050012f91e3fb088446b4938b4fbb3553564bc0",
+      "files": {
+        "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "LICENSE-NAL.txt": "a9ea0204df7b1a1c83b3bdef4019e388167688846f3dfa71f941ef53f0da8db3",
+        "LICENSE-NCL.txt": "8055b85ae95cf7145d2265bae1ef3ed5ea5d4c66ad3b8c1cccd77ffade1166af",
+        "README.md": "bdabbf40dfbf68a6320190b45977e0046590b151bbe7addca483fdcdb4410441",
+        "SHA256SUMS": "653cf2ffb831cb5c1bd9e1bedd394858b1ea7921a18c129bcb04260bf06a5f16",
+        "USAGE_POLICY.md": "98a14dab9fd97de1666dc8589d399efab1e7fc3ba4e6230d037d6637ba9481d3",
+        "chat_template.jinja": "a76e17585a2ec4f00a4a398a17c9cdf9b9d8a870d5939e21c7ea0b234b92df99",
+        "config.json": "5a9df2d8a385b3d361ab6ae68d73586f4e775033933bd0cd863fb7f3820e6a14",
+        "embedding.st": "dbfa6578e21964315d1ab3feca8d185e9b7b8a88dd03c8bcb15d660c1b369cd1",
+        "generation_config.json": "1fa51889b1f8d3659802dedaa27e005b81e5c58483f13ecf13f2d97306bc6e35",
+        "head.st": "260799c6216e85438f1136bd08affd3a734e368258c9bd0aa367fc4274df1e1d",
+        "layer-00.st": "88226e5854068cdc8122c830c1b60691b1d596538d02bb080e57e4a65a98cf5b",
+        "layer-01.st": "0f9c3ce2e32186b9cc30b839f05d1906ddbba837e2eb08b6833f06f868e53fb2",
+        "layer-02.st": "de42881b9c0d3518b1f605972431b6d40bb26354723fba5b821bb5132de440b0",
+        "layer-03.st": "003f5888b126f69d791c311bc7873864ca647f189a402249f2a39a2e72400df0",
+        "layer-04.st": "fa3ac392eaebef81a0cf60263069367f58965731fffb3303c76464442da3c7df",
+        "layer-05.st": "ada3fb4e458957c44838cb5e708b9fbcd73855a381e728c030f435283f63b218",
+        "layer-06.st": "04fd48d511f0dc7be83108d010ac8cc13333147826490d265ce96455022c1e67",
+        "layer-07.st": "b99f875a3602226df15dad271f7a789e1b05fe393c7b32da978fd789b226664a",
+        "layer-08.st": "8418dc77c0da24b12c64d20d37353f686b4555a025e86332dee7601c0270b202",
+        "layer-09.st": "47dc5ee75dde0e0919e49dcd2aa8bba115dd8a90fb0dd1b755c08351bb426d9e",
+        "layer-10.st": "7cfcaeb55e3ca53c21887cb794dfedcdf202ab07650c7a1079f0251b01a7eba5",
+        "layer-11.st": "4b8d7ef93a7d91debd85a3902dba5d5208579973c6b984f0e78d919f88add7ac",
+        "layer-12.st": "041da2039f220638ed18a46d043ffa26dae9b095b0e7bb77f145ccd9d71c10bf",
+        "layer-13.st": "57b4a008b1f7486a20ae458d58f4682764cfa2438b9b69ac516afab611cbcf13",
+        "layer-14.st": "5d2e3b7c3cef3beeb5863e243f13d52c10f08ec7742442a106ba9395e64e0ff3",
+        "layer-15.st": "9a40277fc9e9d59125b71910ae2d7f1e161baebf90557724af893cf2809d1eeb",
+        "layer-16.st": "ae76ecd55202b261aed1522825a4847c837ffaaecfc62ecdc4180ca328212c4b",
+        "layer-17.st": "6b5b9de2d6102acb12d11ad55c259a4c493c06f829a73f953ea5b081096fdf9f",
+        "layer-18.st": "f48e0584b0208dc12ff48acb1c3060005f1aa216376f854721ed6ccbbcceb489",
+        "layer-19.st": "688ed58fc50c504c7958c3f71b949a6bccf51b38aadfebc767629501a91fdef4",
+        "layer-20.st": "9269b86c922656decbe107850933e5e30ff8389af4e675dec2c2f424ddd6fe9b",
+        "layer-21.st": "4af0496643f54d47b3b28cfa9f07de2fcc711ebc406999ba20bb3a5ad470ee9b",
+        "layer-22.st": "431c38fbf3ef0a8c4227f58440ab405e31fe36ccebd7b08086b330befdf5f11d",
+        "layer-23.st": "be73bcca3581b0134cde80b1122fbde11ce5a718a6ec6b906a964e7860bd1cb5",
+        "layer-24.st": "e2c8547faec84f9ac2bdcea3186683bc4f0cfe6f9978bef6004c84bb04a9cb3c",
+        "layer-25.st": "f5f3f0677ea6f83dd59626b71f324238c3cf11f396fcdcf3460d6d1ab0f19139",
+        "layer-26.st": "600124f61ebae4c7198953f6688f6f394ff46312c51dbc9de52b5a374f718635",
+        "layer-27.st": "eff04dcdcc14d50aba734182ebf696c65dc5a42b2f9c29801118e68c21158b3c",
+        "layer-28.st": "e1da99366f1ff5c9955e5094092c663b56e83a82face59f74892b1f5c6a385c5",
+        "layer-29.st": "ee93f43a3fd3c66e20f637fd88a756290f5f1291f3c36f95ef60e016aec75d04",
+        "layer-30.st": "7281ec1a40f8837f0b2b24df244459fae4890ab0414d1b7fc184dc0d75e79c28",
+        "layer-31.st": "1964ce97969b913375e49a2d31d8bc1b0c9cd17fa247f63887ac87e625c9735d",
+        "layer-32.st": "d6bc7d0b2a740c81cfadd2e2d4356cc881d170a94056fcd39287a5964fa14279",
+        "layer-33.st": "af7da3fc71d29f1ab1097e5a65deb8f4a76f3a91af8556c0f9def99d9fa47317",
+        "layer-34.st": "f395849a16d824d7486f619f8ca84482d0bc4db0c921023e31d236f54e2eb9b7",
+        "layer-35.st": "bf9d7e8a4c32fb822b943fcefcecfecc95345dcbe19f9829d4a2d39d1301a349",
+        "layer-36.st": "f533272e2ec50b2109aec68483fa90c40d8b9ee72de418b76feecf77742ec8d3",
+        "layer-37.st": "f521d7c532771cfafc84c295d63b48585fd26b3857d7e236c0a731faf84adc8c",
+        "layer-38.st": "e240c817e918d6c3ffa998cecb42f6db619f6f6c71b6ec3749a92ffc99232e10",
+        "layer-39.st": "77d4bce1ccd888f8113eae6b70334d96ffe34ff4936f81ea2820c7efa685545c",
+        "layer-40.st": "9d7fc6a74910013632c97da44e595c796f57dbf003f8bd8294a0971ca70154fb",
+        "layer-41.st": "d4215c738919f483adbacec0c8223319ec3fc60cfe533ca0814ac3775b023286",
+        "layer-42.st": "5eb79c56c1e58c6634d86b8c0b009692f1036d1e071b31b3864ed3a2209cdf59",
+        "layer-43.st": "ed4e28f285d3d0f0a51ea4d7b07e5b81f95b69beeaa7bc9a1dad4f7f833eb074",
+        "layer-44.st": "2dc34e22a51c686839dd223e10377f756fdd6320d57c2db18e253d1353361b78",
+        "layer-45.st": "2600a639e9de52a209f96669c40d3c3e89bfecf8c4800401718abbe563bf81d6",
+        "layer-46.st": "787ad836fd23706047b57edf42c88e21374fc43e9c5ab422a2eb29b363570a5d",
+        "layer-47.st": "9f1bb85f03b7a48cbba6859f18fffc39eb0a6bba85855c17e9e60fda1c42c6aa",
+        "layer-48.st": "5306231a152ce2c664d3277f3d8433514517c31559a088ecdd83efe0c82ba680",
+        "layer-49.st": "c144047c06ac0cc252671f0715bd0afff9190f6b458e24950cd7a98e0e51f7a4",
+        "layer-50.st": "74b4ebf425d2bd7ac3edc5864128d5aad6e4135ebd5f2014e35f3f2a8e9ac1c2",
+        "layer-51.st": "eca5feed3451e8965f34e28dfcfea2d7950e22514e3458c483142cdb5c2e02f0",
+        "pack.json": "6788ff1a9ce3c547e9ca33953a778171378c3759583cbc794852f2ca5aa89b9e",
+        "puli_mlx.py": "1d4ee831bea8d3296f1b7f91a391438ca66c6f783249659b773d62fbce0c17fd",
+        "scales.st": "52f359e0ba20ebbeeea74d488c239c51d3395dbb2fdfc453307ca72d900af418",
+        "tokenizer.json": "c9dbee66967b58f31a7c27f723c3760da3526ccd0427578e8905b0abb0031c4d",
+        "tokenizer_config.json": "e72d21f5db53b54cc5b197b6e0f30958258948a8158db6ba9dce0f8574e1c0b7"
+      },
+      "weights": {
+        "embedding.st": 546351448,
+        "head.st": 714468712,
+        "layer-00.st": 105438666,
+        "layer-01.st": 105438666,
+        "layer-02.st": 105438666,
+        "layer-03.st": 105438666,
+        "layer-04.st": 105438666,
+        "layer-05.st": 105438666,
+        "layer-06.st": 105438666,
+        "layer-07.st": 105438666,
+        "layer-08.st": 105438666,
+        "layer-09.st": 105438666,
+        "layer-10.st": 105438666,
+        "layer-11.st": 105438666,
+        "layer-12.st": 105438666,
+        "layer-13.st": 105438666,
+        "layer-14.st": 105438666,
+        "layer-15.st": 105438666,
+        "layer-16.st": 105438666,
+        "layer-17.st": 105438666,
+        "layer-18.st": 105438666,
+        "layer-19.st": 105438666,
+        "layer-20.st": 106290634,
+        "layer-21.st": 106290634,
+        "layer-22.st": 106290634,
+        "layer-23.st": 105438666,
+        "layer-24.st": 106290634,
+        "layer-25.st": 106290634,
+        "layer-26.st": 105438666,
+        "layer-27.st": 105438666,
+        "layer-28.st": 106290634,
+        "layer-29.st": 106290634,
+        "layer-30.st": 106290634,
+        "layer-31.st": 106290634,
+        "layer-32.st": 106290634,
+        "layer-33.st": 105438666,
+        "layer-34.st": 105438666,
+        "layer-35.st": 105438666,
+        "layer-36.st": 105438666,
+        "layer-37.st": 105438666,
+        "layer-38.st": 105438666,
+        "layer-39.st": 105438666,
+        "layer-40.st": 105438666,
+        "layer-41.st": 105438666,
+        "layer-42.st": 105438666,
+        "layer-43.st": 105438666,
+        "layer-44.st": 106290634,
+        "layer-45.st": 106290634,
+        "layer-46.st": 106290634,
+        "layer-47.st": 106290634,
+        "layer-48.st": 106290634,
+        "layer-49.st": 106290634,
+        "layer-50.st": 106290634,
+        "layer-51.st": 106290634,
+        "scales.st": 210271152
+      },
+      "metal_layout": {
+        "size": 6246629376,
+        "sha256": "f1c01bdbddc9756e6e6f4efc5c69ae601a9a2e3f417628660f164ba177abe6e8"
+      }
+    },
+    "code": {
+      "id": "mlx-community/Qwen3.5-4B-MLX-4bit",
+      "revision": "32f3e8ecf65426fc3306969496342d504bfa13f3",
+      "files": {
+        "README.md": "49c0a725bdd22705d2d34b93cfe20463b673e3339ce4de8b81a340c05cfef5bc",
+        "chat_template.jinja": "a4aee8afcf2e0711942cf848899be66016f8d14a889ff9ede07bca099c28f715",
+        "config.json": "f3efc81b2ea8d96a45301037d3ccccbcccdef44a961845c87f286aaddbc6eaaa",
+        "model.safetensors": "5fb9acd0246866381cf8c5c354c6db1019f6498eec4ccb4f5edcc71ffeacb2db",
+        "model.safetensors.index.json": "52e534c41f7b97708329c85f762e5882bf48bd5955a422c6ae74eba321e6048a",
+        "preprocessor_config.json": "27225450ac9c6529872ee1924fcb0962ff5634834f817040f444118116f4e516",
+        "processor_config.json": "14932921ca485d458a04dafd8069fbb0a4505622a48208d19ed247115801385b",
+        "tokenizer.json": "87a7830d63fcf43bf241c3c5242e96e62dd3fdc29224ca26fed8ea333db72de4",
+        "tokenizer_config.json": "e98f1901ac6f0adff67b1d540bfa0c36ac1a0cf59eb72ed78146ef89aafa1182",
+        "video_preprocessor_config.json": "7768af27c1fafa9cc9011c1dc20067e03f8915e03b63504550e11d5066986d13",
+        "vocab.json": "ce99b4cb2983d118806ce0a8b777a35b093e2000a503ebde25853284c9dfa003"
+      },
+      "weights": {
+        "model.safetensors": 3034300695
+      },
+      "context_profile": true
+    },
+    "expert": {
+      "id": "bartowski/MiniCPM5-15B-A2.5B-GGUF",
+      "revision": "8af4eab0f09d09d81cfcaaa5b6e6b85be3ee128a",
+      "files": {
+        "MiniCPM5-15B-A2.5B-Q3_K_M.gguf": "3ae35f53222c822a3f4bb982b7da1ac2ec549d1d80fdca3045672ec5b6f65bca",
+        "README.md": "a6f55431e709da339b14f6596addcb4fbb53cff82bea2d2e27fef770390ed0d9"
+      },
+      "weights": {
+        "MiniCPM5-15B-A2.5B-Q3_K_M.gguf": 7511274784
+      }
+    },
+    "neutrino-2": {
+      "id": "FermionResearch/Neutrino-2",
+      "revision": "cd2d639e4fb6a27d53c0a02a827e97927130dbfa",
+      "files": {
+        "LICENSE-APACHE-2.0.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "LICENSE.md": "4262eb40b8a9ffd4d1fd6eb8eb60d029e65e7e130e3f2b60986e942373932537",
+        "NOTICE": "d22bfee11cb6a945aec719c6ef8949c63fb5830d69576d76a960c309527f902a",
+        "README.md": "8128750d6184e32b3862a3f0b8b743f8e8f5a840288eb110e161382a7c7c450f",
+        "WEIGHTS_MANIFEST.json": "ac8aee288dedc01f05722d1a38f48d883ab271a73a76f0745facc9109ab075f8",
+        "config.json": "8bc6694442fbda6f4e33da961aee5f016512979fdf49b50b85d3cec38770ec49",
+        "neutrino-2-mac.weights": "08112f22b4d24b6e71f2ea0b5f7dc01f086deab90045c36d524f78ea3a92e1e2"
+      },
+      "weights": {
+        "neutrino-2-mac.weights": 4841920896
+      },
+      "draft": "neutrino-2"
+    },
+    "inkling-u3": {
+      "id": "AtomicChat/Inkling-2-Mini-Uncensored-GGUF",
+      "revision": "2e6b4ff97f7db71b30bf472fb76d7bf66b60f9c8",
+      "files": {
+        "Inkling-2-Mini-Uncensored-AD-IQ3_S.gguf": "23a8e6792481b6f1d0ebad51399e9ee2a2c2be8525b09ed1ae6737811159f892",
+        "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "README.md": "bbf6891adf58bf22b69474af6d77d1dc8a3c78c335bf9adb2906ad36090b6252"
+      },
+      "weights": {
+        "Inkling-2-Mini-Uncensored-AD-IQ3_S.gguf": 13340510176
+      },
+      "draft": "inkling"
+    },
+    "inkling-u2": {
+      "id": "AtomicChat/Inkling-2-Mini-Uncensored-GGUF",
+      "revision": "2e6b4ff97f7db71b30bf472fb76d7bf66b60f9c8",
+      "files": {
+        "Inkling-2-Mini-Uncensored-AD-IQ2_M.gguf": "fca99d488bff5d401c8bc6b0110c5377c743f0ffb3a6d19c1ae4a3b9071fa2cd",
+        "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "README.md": "bbf6891adf58bf22b69474af6d77d1dc8a3c78c335bf9adb2906ad36090b6252"
+      },
+      "weights": {
+        "Inkling-2-Mini-Uncensored-AD-IQ2_M.gguf": 8665091680
+      },
+      "draft": "inkling"
+    },
+    "inkling-q4": {
+      "id": "InterpreticAI/Inkling-2-Mini-GGUF",
+      "revision": "08d0a6612d4f4383c5268eb6a9836c9192e63072",
+      "files": {
+        "Inkling-2-Mini-Q4_K_M.gguf": "15510e6daa2092fa272a1fb0341d57a3b4536a1c1db80ebea724d3ec78eadc65",
+        "README.md": "38e97f6cfd362edba46ce26f7a48a2d6e5f43a848f7b3ab378230a258c8a0a6f",
+        "SHA256SUMS": "ae21628fc2c13122e5f2ada484c17d954275f8da5e687d825725455098707107"
+      },
+      "weights": {
+        "Inkling-2-Mini-Q4_K_M.gguf": 17478094208
+      },
+      "directory": "Inkling-2-Mini-Q4_K_M-GGUF",
+      "draft": "inkling"
+    },
+    "qwen4-iq2": {
+      "id": "unsloth/Qwen4-35B-A3B-GGUF",
+      "revision": "3260a77d6f04ad2a5b227b1915b6a1d148140fad",
+      "files": {
+        "LICENSE": "bbedc3fda3305820b977265f01b8619d87570a6739de3a5582c3464840f1e57a",
+        "README.md": "5ef6b5573cbb545ac90f877ba31b7057e0f46b97324ee1c2352c3d7147578699",
+        "UD-IQ2_M/Qwen4-35B-A3B-UD-IQ2_M-00001-of-00002.gguf": "8d1e8959bfc6d8311ddb67caf71b3334fccff0d74550abccf89b92babd1327cd",
+        "UD-IQ2_M/Qwen4-35B-A3B-UD-IQ2_M-00002-of-00002.gguf": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+      },
+      "weights": {
+        "UD-IQ2_M/Qwen4-35B-A3B-UD-IQ2_M-00001-of-00002.gguf": 15092736096,
+        "UD-IQ2_M/Qwen4-35B-A3B-UD-IQ2_M-00002-of-00002.gguf": 11520258240
+      },
+      "draft": "qwen4"
+    },
+    "qwen4": {
+      "id": "unsloth/Qwen4-35B-A3B-GGUF",
+      "revision": "3260a77d6f04ad2a5b227b1915b6a1d148140fad",
+      "files": {
+        "LICENSE": "bbedc3fda3305820b977265f01b8619d87570a6739de3a5582c3464840f1e57a",
+        "README.md": "5ef6b5573cbb545ac90f877ba31b7057e0f46b97324ee1c2352c3d7147578699",
+        "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf": "d37d19099ff3c2eebc58c0bea9e0919fb4a1a4697d61e6081660762489b5f433",
+        "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+      },
+      "weights": {
+        "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf": 23664328800,
+        "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf": 11520258240
+      },
+      "draft": "qwen4"
+    }
+  },
+  "drafts": {
+    "inkling": {
+      "id": "incoai/Inkling-2-Mini-DFlash2",
+      "revision": "4f9088ea66c21f2b99ed657d1941c306b03e84d2",
+      "files": {
+        "README.md": "e809da60c54b754707657585ef479981925cfc9a14d3d4fe5223189b354a8a91",
+        "config.json": "d094e435eb939e01fca6297f637c5af35e3da4b552f8e1ab0a181cd278a1cefa",
+        "model.safetensors": "217980ab00d116693fa5946df7bbfd967caf5fac1f529afd541fbd470ddb54ee"
+      },
+      "weights": {
+        "model.safetensors": 989975616
+      }
+    },
+    "neutrino-2": {
+      "id": "FermionResearch/Neutrino-2-Draft",
+      "revision": "c18c29114690f972519eed38b64090e6b054929f",
+      "files": {
+        "LICENSE-APACHE-2.0.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "LICENSE.md": "4262eb40b8a9ffd4d1fd6eb8eb60d029e65e7e130e3f2b60986e942373932537",
+        "NOTICE": "d22bfee11cb6a945aec719c6ef8949c63fb5830d69576d76a960c309527f902a",
+        "README.md": "cf340b5e96628009bfee513ba27087bb67371b236113d9768486a43a57993e8c",
+        "config.json": "d9d58dd6a5faad1aed221847a3a116c5be50c3d99bcdcf01ca4a9ea032f40b1a",
+        "neutrino-2-draft-mac-v4.weights": "3e9c7f4fd60bd39d76e811ddfdb32371c8b693ee0a0947aad8f2c3b00f40ac69"
+      },
+      "weights": {
+        "neutrino-2-draft-mac-v4.weights": 137539456
+      }
+    },
+    "qwen4": {
+      "id": "incoai/Qwen4-35B-A3B-DFlash2",
+      "revision": "c5a9152602aa9af9165e518f1df3aa09688217fe",
+      "files": {
+        "LICENSE": "a627d1cd8b9abccee0c3ac29ad065ca794927b6c3b5e88680dbc0c9c8655c075",
+        "README.md": "fc3353bbfc184d0c358fa8089c13263ec286d0ee86e34b8bbc057379dbc792b3",
+        "config.json": "62812584d0cb5a1824a8141d7996cd546a97df952fe785a8e6e0c07e96a0801f",
+        "model.safetensors": "9b707b7f542bedc150929ccaa303f1d9a86214d9ea8dabdb24f09189373881a1"
+      },
+      "weights": {
+        "model.safetensors": 790326328
+      }
+    }
+  }
+}

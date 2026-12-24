@@ -1,0 +1,166 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "local/inkling",
+  "default_agent": "local",
+  "shell": "/bin/bash",
+  "providers": {
+    "local": {
+      "name": "On this Mac",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": { "baseURL": "http://127.0.0.1:18761/v1" },
+      "compatibility": { "maxTokensField": "max_tokens" },
+      "body": { "temperature": 0 },
+      "models": {
+        "inkling": {
+          "modelID": "inkling",
+          "name": "Inkling 2 Mini · Splash · IQ2_M · 16K",
+          "capabilities": {"tools": true, "input": ["text"], "output": ["text"], "reasoning": {"supported": false}},
+          "limit": {"context": 16384, "input": 14336, "output": 2048},
+          "variants": [
+            { "id": "fast", "body": { "temperature": 0, "reasoning_effort": "none", "thinking_token_budget": 32 } },
+            { "id": "think", "body": {
+              "temperature": 1, "reasoning_effort": "medium", "thinking_token_budget": 1024
+            } }
+          ]
+        },
+        "puli": {
+          "modelID": "puli",
+          "name": "Powered by Loyal Puli 30B by Loyal",
+          "capabilities": {"tools": true, "input": ["text"], "output": ["text"], "reasoning": {"supported": false}},
+          "limit": {"context": 16384, "input": 14336, "output": 2048},
+          "variants": [
+            { "id": "fast", "body": { "temperature": 0, "chat_template_kwargs": { "reasoning_strength": "low" } } },
+            { "id": "think", "body": {
+              "temperature": 0, "chat_template_kwargs": { "reasoning_strength": "medium" }
+            } }
+          ]
+        },
+        "qwen4": {
+          "modelID": "qwen4",
+          "name": "Qwen4 · 35B-A3B · UD-Q4_K_M · 32K",
+          "capabilities": {"tools": true, "input": ["text"], "output": ["text"], "reasoning": {"supported": false}},
+          "limit": {"context": 32768, "input": 30720, "output": 2048},
+          "variants": [
+            { "id": "fast", "body": { "temperature": 0, "reasoning_effort": "none", "thinking_token_budget": 0 } },
+            { "id": "think", "body": { "temperature": 0.6, "top_p": 0.95, "reasoning_effort": "medium", "thinking_token_budget": 1024 } }
+          ]
+        },
+        "qwen4-iq2": {
+          "modelID": "qwen4-iq2",
+          "name": "Qwen4 · 35B-A3B · UD-IQ2_M · 32K",
+          "capabilities": {"tools": true, "input": ["text"], "output": ["text"], "reasoning": {"supported": false}},
+          "limit": {"context": 32768, "input": 30720, "output": 2048},
+          "variants": [
+            { "id": "fast", "body": { "temperature": 0, "reasoning_effort": "none", "thinking_token_budget": 0 } },
+            { "id": "think", "body": { "temperature": 0.6, "top_p": 0.95, "reasoning_effort": "medium", "thinking_token_budget": 1024 } }
+          ]
+        },
+        "neutrino-2": {
+          "modelID": "neutrino-2",
+          "name": "Neutrino-2 · Compressed Inkling · 32K",
+          "capabilities": {"tools": true, "input": ["text"], "output": ["text"], "reasoning": {"supported": false}},
+          "limit": {"context": 32768, "input": 30720, "output": 2048},
+          "variants": [
+            { "id": "fast", "body": { "temperature": 0, "reasoning_effort": "none" } },
+            { "id": "think", "body": {
+              "temperature": 0.6, "top_p": 0.95, "reasoning_effort": "medium", "thinking_budget": 1024
+            } }
+          ]
+        },
+        "inkling-u3": {
+          "modelID": "inkling-u3",
+          "name": "Inkling 2 Mini · Uncensored · IQ3_S · 16K",
+          "capabilities": {"tools": true, "input": ["text"], "output": ["text"], "reasoning": {"supported": false}},
+          "limit": {"context": 16384, "input": 14336, "output": 2048},
+          "variants": [
+            { "id": "fast", "body": { "temperature": 0, "reasoning_effort": "none", "thinking_token_budget": 32 } },
+            { "id": "think", "body": { "temperature": 1, "reasoning_effort": "medium", "thinking_token_budget": 1024 } }
+          ]
+        },
+        "inkling-u2": {
+          "modelID": "inkling-u2",
+          "name": "Inkling 2 Mini · Uncensored · IQ2_M · 16K",
+          "capabilities": {"tools": true, "input": ["text"], "output": ["text"], "reasoning": {"supported": false}},
+          "limit": {"context": 16384, "input": 14336, "output": 2048},
+          "variants": [
+            { "id": "fast", "body": { "temperature": 0, "reasoning_effort": "none", "thinking_token_budget": 32 } },
+            { "id": "think", "body": { "temperature": 1, "reasoning_effort": "medium", "thinking_token_budget": 1024 } }
+          ]
+        },
+        "inkling-q4": {
+          "modelID": "inkling-q4",
+          "name": "Inkling 2 Mini · Q4_K_M · SSD · 16K",
+          "capabilities": {"tools": true, "input": ["text"], "output": ["text"], "reasoning": {"supported": false}},
+          "limit": {"context": 16384, "input": 14336, "output": 2048},
+          "variants": [
+            { "id": "fast", "body": { "temperature": 0, "reasoning_effort": "none", "thinking_token_budget": 32 } },
+            { "id": "think", "body": { "temperature": 1, "reasoning_effort": "medium", "thinking_token_budget": 1024 } }
+          ]
+        },
+        "code": {
+          "modelID": "code",
+          "name": "Fallback · Light · Qwen3.5 4B · 32K",
+          "capabilities": {"tools": true, "input": ["text"], "output": ["text"], "reasoning": {"supported": false}},
+          "limit": {"context": 32768, "input": 30720, "output": 2048},
+          "variants": [
+            { "id": "fast", "body": { "temperature": 0, "chat_template_kwargs": { "enable_thinking": false } } },
+            { "id": "think", "body": {
+              "temperature": 0.6, "top_p": 0.95, "top_k": 20, "min_p": 0,
+              "chat_template_kwargs": { "enable_thinking": true }
+            } }
+          ]
+        },
+        "expert": {
+          "modelID": "expert",
+          "name": "Fallback · Expert · MiniCPM5 15B · 16K",
+          "capabilities": {"tools": true, "input": ["text"], "output": ["text"], "reasoning": {"supported": false}},
+          "limit": {"context": 16384, "input": 14336, "output": 2048},
+          "variants": [
+            { "id": "fast", "body": { "temperature": 0, "chat_template_kwargs": { "enable_thinking": false } } },
+            { "id": "think", "body": {
+              "temperature": 1, "top_p": 0.95, "min_p": 0, "repeat_penalty": 1.05,
+              "chat_template_kwargs": { "enable_thinking": true }
+            } }
+          ]
+        }
+      }
+    }
+  },
+  "policies": [
+    { "action": "provider.use", "resource": "*", "effect": "deny" },
+    { "action": "provider.use", "resource": "local", "effect": "allow" },
+    { "action": "integration.use", "resource": "*", "effect": "deny" },
+    { "action": "integration.use", "resource": "local", "effect": "allow" },
+    { "action": "integration.connect", "resource": "*", "effect": "deny" },
+    { "action": "mcp.use", "resource": "*", "effect": "deny" },
+    { "action": "plugin.use", "resource": "*", "effect": "deny" },
+    { "action": "skill.use", "resource": "*", "effect": "deny" },
+    { "action": "websearch.use", "resource": "*", "effect": "deny" },
+    { "action": "tool.use", "resource": "webfetch:*", "effect": "deny" }
+  ],
+  "plugins": ["-opencode.browser", "-opencode.config.instruction"],
+  "agents": {
+    "local": {
+      "mode": "primary",
+      "steps": 6,
+      "system": "Use read(path) first for files. No ls, pwd or cat for inspection. Use relative paths. Read before editing. Be concise.",
+      "permissions": [
+        { "action": "*", "resource": "*", "effect": "deny" },
+        { "action": "read", "resource": "*", "effect": "allow" },
+        { "action": "read", "resource": "*.env*", "effect": "ask" },
+        { "action": "read", "resource": "*.env.example", "effect": "allow" },
+        { "action": "shell", "resource": "*", "effect": "ask" }
+      ]
+    },
+    "build": { "disabled": true },
+    "plan": { "disabled": true },
+    "general": { "disabled": true },
+    "explore": { "disabled": true },
+    "title": { "disabled": true },
+    "summary": { "disabled": true }
+  },
+  "compaction": { "auto": true, "background": false, "buffer": 3072, "keep": { "tokens": 7168 } },
+  "tool_output": { "max_lines": 150, "max_bytes": 8000 },
+  "share": "disabled",
+  "warming": false
+}

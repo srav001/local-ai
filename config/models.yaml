@@ -1,0 +1,86 @@
+# The default group swaps engines. Each engine queues work on one slot.
+startPort: 18771
+globalTTL: 300
+healthCheckTimeout: 120
+unloadTimeout: 90
+maxRequestBodyMB: 2
+captureBuffer: 0
+logLevel: warn
+logToStdout: proxy
+performance: { disabled: true }
+helpagent: { disable: true }
+security:
+  cors:
+    allowedOrigins: ["http://127.0.0.1:18761"]
+
+models:
+  code:
+    macros:
+      checkpoint: .local/profiles/Qwen3.5-4B-MLX-4bit-32768
+    cmd: >-
+      .local/mlx-runtime/bin/python -I -m mlx_lm.server_v2 --model ${checkpoint}
+      --host 127.0.0.1 --port ${PORT} --log-level WARNING
+      --temp 0 --max-tokens 2048 --decode-concurrency 1 --prefill-step-size 512
+      --cache-limit 256MB --prompt-cache-size 2 --prompt-cache-bytes 1500000000
+      --chat-template-args '{"enable_thinking":false}'
+    proxy: http://127.0.0.1:${PORT}
+    useModelName: ${checkpoint}
+    checkEndpoint: /health
+  expert:
+    ttl: 60
+    cmd: >-
+      .local/tools/llama/llama-server -m .local/models/MiniCPM5-15B-A2.5B-GGUF/MiniCPM5-15B-A2.5B-Q3_K_M.gguf
+      --host 127.0.0.1 --port ${PORT} --alias expert
+      -c 16384 -np 1 -ngl 99 -fa on -b 512 -ub 256 --fit off
+      --no-warmup --no-context-shift --cache-ram 0 --temp 0 --jinja --reasoning off
+      --offline --no-ui --cors-origins http://127.0.0.1:18761 --no-cors-credentials
+    proxy: http://127.0.0.1:${PORT}
+    checkEndpoint: /health
+  puli:
+    ttl: 60
+    cmd: >-
+      .local/mlx-runtime/bin/python -I -B puli/server.py --port ${PORT} --context 16384
+    proxy: http://127.0.0.1:${PORT}
+    checkEndpoint: /health
+  inkling:
+    ttl: 60
+    cmd: >-
+      .local/mlx-runtime/bin/python -I -B metal.py inkling --port ${PORT} --context 16384
+    proxy: http://127.0.0.1:${PORT}
+    checkEndpoint: /ready
+  neutrino-2:
+    ttl: 60
+    cmd: >-
+      .local/mlx-runtime/bin/python -I -B metal.py neutrino-2 --port ${PORT} --context 32768
+    proxy: http://127.0.0.1:${PORT}
+    checkEndpoint: /v1/models
+  inkling-u3:
+    ttl: 60
+    cmd: >-
+      .local/mlx-runtime/bin/python -I -B metal.py inkling-u3 --port ${PORT} --context 16384 --memory 9
+    proxy: http://127.0.0.1:${PORT}
+    checkEndpoint: /ready
+  inkling-u2:
+    ttl: 60
+    cmd: >-
+      .local/mlx-runtime/bin/python -I -B metal.py inkling-u2 --port ${PORT} --context 16384 --memory 7
+    proxy: http://127.0.0.1:${PORT}
+    checkEndpoint: /ready
+  inkling-q4:
+    ttl: 60
+    cmd: >-
+      .local/mlx-runtime/bin/python -I -B metal.py inkling-q4 --port ${PORT} --context 16384 --memory 8
+    proxy: http://127.0.0.1:${PORT}
+    checkEndpoint: /ready
+  qwen4-iq2:
+    ttl: 60
+    cmd: >-
+      .local/mlx-runtime/bin/python -I -B metal.py qwen4-iq2 --port ${PORT} --context 32768 --memory 7
+    proxy: http://127.0.0.1:${PORT}
+    checkEndpoint: /ready
+  qwen4:
+    ttl: 60
+    cmd: >-
+      .local/mlx-runtime/bin/python -I -B metal.py qwen4 --port ${PORT} --context 32768 --memory 8
+    proxy: http://127.0.0.1:${PORT}
+    checkEndpoint: /ready

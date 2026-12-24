@@ -1,0 +1,119 @@
+"""Source-only checkout, opt-in installs and verified sharing of model files."""
+
+from contextlib import redirect_stdout
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import shutil
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import restore
+
+
+class RestoreTests(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        (self.root / "config").mkdir()
+        for name in ("runtime.lock.json", "config/opencode.json", "metal.py"):
+            shutil.copyfile(restore.ROOT / name, self.root / name)
+        for key, path in (("ROOT", self.root), ("LOCAL", self.root / ".local")):
+            change = patch.object(restore, key, path)
+            change.start()
+            self.addCleanup(change.stop)
+        self.addCleanup(os.umask, os.umask(0o077))
+
+    def test_source_checkout_is_offline(self):
+        output = io.StringIO()
+        with patch("restore.subprocess.run", side_effect=AssertionError("Unexpected process")), redirect_stdout(output):
+            restore.main(None, None, False)
+            self.assertIn("qwen4", output.getvalue())
+            with self.assertRaisesRegex(SystemExit, "Unknown model"):
+                restore.main(None, ["typo"], False)
+            for mode in ("full", "quick"):
+                with self.assertRaisesRegex(SystemExit, "No matching install"):
+                    restore.main(mode, None, False)
+        self.assertFalse(restore.LOCAL.exists())
+
+    @patch("restore.platform.system", return_value="Darwin")
+    @patch("restore.platform.machine", return_value="arm64")
+    @patch("restore.shutil.which", return_value="uv")
+    @patch("restore.python_runtime")
+    @patch("restore.binary")
+    @patch("restore.checkpoint")
+    @patch("restore.subprocess.run")
+    def test_selective_install(self, run, checkpoint, binary, *_):
+        lock = json.loads((self.root / "runtime.lock.json").read_text())
+        with redirect_stdout(io.StringIO()):
+            restore.main(None, ["qwen4"], False)
+        self.assertEqual([c.args[0] for c in checkpoint.call_args_list],
+                         [lock["drafts"]["qwen4"], lock["models"]["qwen4"]])
+        self.assertEqual([c.args[0]["destination"] for c in binary.call_args_list],
+                         ["swap", "splash-1.9.1-arm64-macos26"])
+        self.assertEqual(run.call_args.args[0][-2:], ["install", "qwen4"])
+        client = json.loads((self.root / "config/opencode.json").read_text())
+        catalog = client["providers"]["local"]["models"]
+        client["providers"]["local"]["models"] = {"qwen4": catalog["qwen4"]}
+        (self.root / "opencode.json").write_text(json.dumps(client))
+        checkpoint.reset_mock()
+        binary.reset_mock()
+        with redirect_stdout(io.StringIO()):
+            restore.main(None, ["code"], False)
+        self.assertEqual(checkpoint.call_count, 1)
+        self.assertEqual(checkpoint.call_args.args[0], lock["models"]["code"])
+        self.assertEqual([c.args[0]["destination"] for c in binary.call_args_list], ["swap"])
+        self.assertEqual(run.call_args.args[0][-3:], ["install", "code", "qwen4"])
+
+    def test_sharing_across_installs(self):
+        data = b"shared"
+        digest = hashlib.sha256(data).hexdigest()
+        models = {
+            name: dict(id="test/" + name, revision="v1", files={"b": digest}, weights={"b": len(data)})
+            for name in ("old", "new")
+        }
+        src = restore.model_path(models["old"]) / "b"
+        src.parent.mkdir(parents=True)
+        src.write_bytes(b"broken")
+        with self.assertRaisesRegex(SystemExit, "Checksum mismatch"):
+            restore.shared_weights(models, {"new"})
+        src.write_bytes(data)
+        verified = restore.shared_weights(models, {"new"})
+        with patch("restore.subprocess.run", side_effect=AssertionError("Unnecessary download")):
+            restore.checkpoint(models["new"], None, None, verified)
+        self.assertTrue((restore.model_path(models["new"]) / "b").samefile(src))
+
+    def test_shared_shard(self):
+        data = b"same table"
+        digest = hashlib.sha256(data).hexdigest()
+        with TemporaryDirectory() as tmp, patch.object(restore, "LOCAL", Path(tmp)):
+            directory = Path(tmp) / "models" / "example"
+            table = directory / "a.gguf"
+            table.parent.mkdir(parents=True)
+            table.write_bytes(data)
+            shared = directory / "other/b.gguf"
+            verified = {}
+
+            def load(path, check=None):
+                name = str(path.relative_to(directory))
+                model = dict(id="local/example", revision="test", files={name: digest}, weights={name: len(data)})
+                restore.checkpoint(model, None, check, verified)
+
+            load(table)
+            with self.assertRaisesRegex(SystemExit, "Missing"):
+                load(shared, "full")
+            self.assertFalse(shared.exists())
+            with patch("restore.subprocess.run", side_effect=AssertionError("Unexpected download")):
+                load(shared)
+                self.assertTrue(shared.samefile(table))
+                load(shared, "full")
+                shared.unlink()
+                shared.write_bytes(b"wrong data")
+                with self.assertRaisesRegex(SystemExit, "Checksum mismatch"):
+                    load(shared)
+            self.assertEqual(shared.read_bytes(), b"wrong data")
+            self.assertEqual(table.read_bytes(), data)

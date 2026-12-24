@@ -1,0 +1,35 @@
+# Local benchmark
+
+These are Mac-only diagnostics, separate from the playground. Nothing in this directory runs when you open OpenCode. First [install the profiles](../README.md#install-only-what-you-want) you intend to test.
+
+1. Stop the playground router. Connect power, let the Mac cool and close competing inference jobs. Use Python 3.12+, `macmon` and Apple's Command Line Tools. Live trials compile a small counter reader in a temporary directory; the app does not.
+2. Run `python3 -m unittest discover -s bench` to check the metrics, grader fixtures and data-only shell. This does not load a model.
+3. Run a diagnostic with the pinned engine flags. Choose an API ID from the [model table](../README.md) and change the name on each run. These are single-model runs, not simultaneous benchmarks.
+
+```sh
+.local/mlx-runtime/bin/python bench/trial.py --profile inkling --name inkling-smoke --mobile
+.local/mlx-runtime/bin/python bench/trial.py --profile puli --name puli-smoke --mobile
+.local/mlx-runtime/bin/python bench/trial.py --profile neutrino-2 --name neutrino-smoke --mobile
+.local/mlx-runtime/bin/python bench/trial.py --profile neutrino-2 --name json-six --mode structured --tokens 256 --display
+.local/mlx-runtime/bin/python bench/trial.py --profile code --name light-edits --mode code --mobile
+.local/mlx-runtime/bin/python bench/trial.py --profile expert --name expert-read --mode read --variant think --mobile
+```
+
+These run the engine directly on `127.0.0.1:18431` without the router. The Puli profile is **Powered by Loyal Puli 30B by [Loyal](https://loyal.ai)**. Run `.local/mlx-runtime/bin/python -I -B -m unittest discover -s puli` to test the adapter and prompt cache with the local tokenizer and no model weights. For a custom engine, see `python3 bench/trial.py --help`; use the exact model ID and put the full localhost server command after `--`. Do not put credentials in command arguments.
+
+## What counts
+
+- **smoke:** text generation and a synthetic tool call with a return value.
+- **context:** retrieve three random IDs from a short and a near-full prompt. Test cold, exact repeat, and a follow-up without the answer in the conversation. Set `--words` for the target window; verify actual prompt tokens and cache hits, not word counts.
+- **code:** run independent OpenCode sessions on 20 Python repairs, or a separate set of 10 with `--holdout`. The model must read and write one file. The test shell accepts only a quoted, single-file heredoc; it never runs a generated command. A sandboxed grader checks the resulting source. “Correct” means tests passed after a change. “Clean” also requires the exact Read → Bash workflow, no tool errors and a normal stop. Wall time includes CLI startup and tool turns, not grading. This is not a benchmark of arbitrary shell commands.
+- **read:** trace a result through two or three files in each of eight small examples. The exact answer may have backticks or spaces around list separators, but no extra prose. A clean result also requires reading every file, no shell call, no errors, and a normal stop. The CLI cannot approve Bash in this test. Neither the files nor the generated answers are executed.
+- **lookup:** six everyday questions with a short factual answer, half requiring a second file. The user does not specify a tool. The same clean-read requirements apply. Scoring ignores case and simple surrounding punctuation.
+- **panel:** six fixed streaming requests after warm-up. Compare adjacent control/candidate/control runs with `python3 bench/compare.py A0 B A1`. Keep token budgets and inputs identical. Approximate post-first-chunk speed is distinct from delivered tokens per wall second (includes prompt processing). The paired intervals capture variation across these six prompts, not independent-run uncertainty. Different weights or tokenizers are not evidence of an engine-only improvement. For native generation speed use Splash’s per-request `Done` lines in the server log or Neutrino’s `engine_stats.decode_tok_s` in the ledger. Both include non-visible tokens. Inspect per-request `gpu_mhz` and `gpu_busy` before attributing speed changes to code.
+
+- **structured:** six predictable JSON tasks. Each must stop naturally and return all 12 rows with exactly the requested values in order. This measures formatting and generation speed, not general reasoning or a vendor's benchmark. The ledger reports `median_decode_tps` only when the engine provides matching native timings after warmup; it does not fall back to counting streamed chunks. Puli records time from the first raw token to the last in benchmark mode only.
+
+The CLI fixtures use the CLI bundled inside OpenCode Desktop. They preserve the project's step limit and default to 2,048 output tokens per turn. Only the repair fixture pre-approves the data-only test shell. Use `--variant think` or `--variant fast` with a profile and a `code`, `read` or `lookup` workload to test the matching Desktop setting. Think uses sampling except on Puli, where it increases reasoning strength while keeping greedy decoding.
+
+The default requires an idle GPU on AC power. `--display` uses a separate screen-on idle envelope; `--warm-display` additionally requires a constant fair thermal state. Don't pool these cohorts. `--mobile` permits preliminary checks at different temperatures or on battery, never a qualifying comparison.
+
+Trial logs and generated code stay under the ignored `.local/bench/` directory. Do not run the generated code directly. Power is estimated for the **whole Mac**, including other apps. GPU memory and process memory overlap on Apple silicon; never add them.

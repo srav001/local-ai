@@ -1,1 +1,75 @@
-# local-ai
+# Local AI
+
+A local-only OpenCode playground for Apple silicon. **This repository contains configuration, launcher code and tests, not model weights or engine binaries.** A clone does not download or run a model.
+
+## Install only what you want
+
+Use an Apple silicon Mac with macOS 26+, Command Line Tools, [OpenCode Desktop](https://opencode.ai/download) and [uv](https://docs.astral.sh/uv/). Tested with Desktop 2.6.7 and uv 0.13.8.
+
+1. Run `python3 restore.py` here for the offline catalog, storage estimates and enabled IDs.
+2. Choose one or more IDs, for example `python3 restore.py --model inkling puli`. Add Qwen4 Q4 later with `python3 restore.py --model qwen4`. Each command installs only the requested profiles, their required files and shared runtime. Previous choices remain enabled.
+3. Run `python3 restore.py --check` to verify the enabled profiles offline. Restart the launcher and reopen this project after adding models.
+
+For the smallest setup use `--model code`. Only an explicit `--all` selects the entire catalog: about **129 GB** for unique weights, drafts and the Puli layout, plus runtimes and temporary space. You don't need every profile to use the app.
+
+## Use OpenCode
+
+**Double-click [Local AI.command](Local%20AI.command)** in Finder, then click **Open project** in OpenCode Desktop. Keep the Terminal window open.
+
+1. Start with **Inkling → Fast** if installed, or use your selected model. Try: `Use read on README.md with limit 1. No shell. Reply with only the heading.`
+2. Click the model name below the prompt to switch between installed profiles. Search for `Puli` for the Glimmer model, `Neutrino` for a smaller Inkling derivative or `Fallback` for the two backups. Start a new chat to avoid processing the previous model's history.
+3. Press **Control-C** in the launcher window to stop both the model and the router. Nothing starts at login.
+
+| Model | Engine | Context | API ID |
+| --- | --- | ---: | --- |
+| **Default** · [Inkling 2 Mini](https://huggingface.co/AtomicChat/Inkling-2-Mini-GGUF) · AD-IQ2_M | [Splash 1.9.1](https://github.com/incoai/splash/releases/tag/1.9.1) · DFlash2 | 16K | `inkling` |
+| [Inkling 2 Mini](https://huggingface.co/InterpreticAI/Inkling-2-Mini-GGUF) · Q4_K_M | Splash · DFlash2 · SSD | 16K | `inkling-q4` |
+| **Primary** · [Loyal Puli 30B](https://huggingface.co/LoyalAI/Loyal-Puli-30B) · Muse Glimmer 1.5 | MLX · native ternary | 16K | `puli` |
+| **Preferred Qwen4** · [Qwen4 35B-A3B](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF) · UD-Q4_K_M | Splash · DFlash2 · SSD | 32K | `qwen4` |
+| Qwen4 35B-A3B · compact UD-IQ2_M | Splash · DFlash2 · SSD | 32K | `qwen4-iq2` |
+| **Optional** · [Neutrino-2](https://huggingface.co/FermionResearch/Neutrino-2) · compressed Inkling | [Fermion 0.3.24](https://pypi.org/project/fermion-research/0.3.24/) · v4 draft · Fermion-KV | 32K | `neutrino-2` |
+| [Inkling Uncensored](https://huggingface.co/AtomicChat/Inkling-2-Mini-Uncensored-GGUF) · smaller AD-IQ2_M | Splash · DFlash2 · SSD | 16K | `inkling-u2` |
+| Inkling Uncensored · larger AD-IQ3_S | Splash · DFlash2 · SSD | 16K | `inkling-u3` |
+| **Fallback · Light** · [Qwen3.5 4B](https://huggingface.co/mlx-community/Qwen3.5-4B-MLX-4bit) · 4-bit | MLX-LM | 32K | `code` |
+| **Fallback · Expert** · [MiniCPM5 15B](https://huggingface.co/bartowski/MiniCPM5-15B-A2.5B-GGUF) · Q3_K_M | llama.cpp · Metal | 16K | `expert` |
+
+**Default** uses the same settings as **Fast**. **Think** raises the reasoning level without loading another model. Even Fast can spend time reasoning on Inkling and Puli. If the Mac is busy, select **Light**. For coding, **Expert** is the other fallback. Switching is manual: errors never send your question to a different model.
+
+Only one model loads at a time, on the first request. Light unloads after **5 minutes** idle, the others after **1 minute**. Stop the launcher before running another large local AI job. Replies can take longer after an unload, a model switch or a large paste.
+
+All models use text. OpenCode reserves up to 2,048 tokens per reply and summarizes old messages to free space. Save exact requirements in a project file and ask the model to read it when details matter.
+
+**Q4** is a 4-bit weight format, not a model name. **SSD** means some weights are read from disk as needed. For example, Inkling Q4's main file is 17.48 GB, but the short chat and tool check used about 7.6 GB of unified memory. Longer conversations can use more.
+
+**Qwen4** is a model family. Its Q4 and IQ2 versions share an identical 11.52 GB file and the same 790 MB draft. The installer verifies shared weights before linking them. Qwen3.5 4B is a separate, smaller fallback. Disk size is not a memory guarantee: stop other heavy workloads if memory pressure rises.
+
+The default Inkling checkpoint is 8.67 GB. A small helper guesses groups of tokens that Inkling checks together. Neutrino-2 has its **own** 4.84 GB weights and a 138 MB draft; it is not an identical copy of Inkling. Neither helper is a separate chat model. The Uncensored profiles are different fine-tunes from the default; keep command approvals on.
+
+## Scope
+
+- Only this project uses the local provider, with no cloud-model fallback. The desktop app itself can still connect to the internet.
+- The only tools are **Read** and **Bash** (`shell`). Review each command, then choose **Approval options → Allow once** rather than **Allow always**. Bash can change files and use the network. This is not an OS sandbox.
+- Read asks before opening `.env` and `.env.local`, but allows `.env.example`. Six steps per request limit retries.
+- Only this playground skips automatic instruction files, including `AGENTS.md`. The custom prompt is: `Use read(path) first for files. No ls, pwd or cat for inspection. Use relative paths. Read before editing. Be concise.` Don't copy these settings into a project that needs its own rules.
+- Weights, engines and private measurements stay in the ignored `.local/` directory.
+
+## Local API
+
+**Powered by Neutrino, Fermion Research** when using `neutrino-2`. This playground is for personal evaluation. Review the [Fermion Community License](https://huggingface.co/FermionResearch/Neutrino-2/blob/main/LICENSE.md) before business use.
+
+**Powered by Loyal Puli 30B by [Loyal](https://loyal.ai)** when using `puli`. See its [license and integration restrictions](https://huggingface.co/LoyalAI/Loyal-Puli-30B/blob/main/LICENSE-NAL.txt). Do not integrate Puli with Anthropic products.
+
+Run `./Local\ AI.command --server-only` without Desktop. Use the OpenAI-compatible endpoint `http://127.0.0.1:18761/v1`. It accepts local requests without an API key. Don't expose it to the network.
+
+- List models: `curl http://127.0.0.1:18761/v1/models`
+- Check the active engine: `curl http://127.0.0.1:18761/running`
+- After a reply, free the model without closing the launcher: `curl -X POST http://127.0.0.1:18761/api/models/unload`. The next question loads it again.
+
+## Configuration and recovery
+
+- [OpenCode settings](config/opencode.json) and [router settings](config/models.yaml) are source templates. The installer builds ignored `opencode.json` and `models.yaml` files at the project root with only the enabled IDs. Inkling is the default when installed; otherwise the first enabled catalog entry is used. Edit the templates, not the generated files.
+- [Runtime lock](runtime.lock.json) stores upstream URLs, revisions, sizes and SHA-256 checksums, not the files themselves. Models and engines come directly from their publishers on explicit installation. Puli creates a 6.25 GB local Metal layout without changing the weights. Nothing modifies global OpenCode settings.
+- `python3 restore.py --check --model qwen4` checks only that installed profile and its dependencies. Use `--check --all` to require the entire catalog. Checks never download models. The launcher's `--quick` check tests startup files without hashing large weights.
+- If verification fails, move the reported bad file aside (for an engine, its folder under `.local/tools`), then rerun `python3 restore.py --model ID` with the affected ID. After moving the project, move `.local/mlx-runtime` aside before reinstalling. Keep the rest of `.local`.
+
+[How the optional benchmarks work](bench/README.md)

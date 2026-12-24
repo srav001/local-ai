@@ -1,0 +1,24 @@
+# This is a source-only repo. Exclude new files by default, including the
+# entire .local runtime, downloaded weights, generated configs and test runs.
+/*
+!/.gitignore
+!/Local AI.command
+!/README.md
+!/metal.py
+!/requirements.txt
+!/restore.py
+!/runtime.lock.json
+!/config/
+!/bench/
+!/puli/
+
+/config/*
+!/config/opencode.json
+!/config/models.yaml
+!/config/render.py
+/bench/*
+!/bench/README.md
+!/bench/*.py
+!/bench/sensor.m
+/puli/*
+!/puli/*.py
