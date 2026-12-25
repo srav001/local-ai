@@ -8,12 +8,18 @@ router=$PWD/.local/tools/swap/llama-swap
 address=127.0.0.1:18761
 
 ready() {
+  if /usr/bin/grep -Fq 'http://127.0.0.1:18760/v1' opencode.json; then
+    local adapter=$(/usr/sbin/lsof -nP -iTCP:18760 -sTCP:LISTEN -t)
+    local parent=$(/bin/ps -p "$existing" -o ppid= | /usr/bin/tr -d ' ')
+    [[ $adapter == <-> && $adapter == "$parent" ]] || return 1
+    address=127.0.0.1:18760
+  fi
   /usr/bin/curl -qfs --noproxy '*' --max-time 1 "http://$address/v1/models" >/dev/null
 }
 
 open_project() {
   if [[ ${1:-} != --server-only ]]; then
-    local dir=$(/usr/bin/python3 -c 'import os, urllib.parse; print(urllib.parse.quote(os.getcwd()))')
+    local dir=$(/usr/bin/python3 -IB -c 'import os, urllib.parse; print(urllib.parse.quote(os.getcwd()))')
     /usr/bin/open -b ai.opencode.desktop "opencode://open-project?directory=$dir"
   fi
 }

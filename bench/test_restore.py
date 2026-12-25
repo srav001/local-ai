@@ -11,12 +11,49 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+import yaml
+
 import restore
 import coding
 from config import render
 
 
 class ProjectTests(unittest.TestCase):
+    def test_images_and_cua_are_project_options(self):
+        names = {"code", "puli", "glimmer-3bit", "inkling-u3", "neutrino-2"}
+        for vision, cua in ((False, False), (True, False), (True, True)):
+            files = render.profiles(names, vision=vision, cua=cua)
+            client = json.loads(files["opencode.json"])
+            models = yaml.safe_load(files["models.yaml"])["models"]
+            provider = client["providers"]["local"]
+            self.assertEqual(provider["models"].keys(), names)
+            self.assertEqual({k for k, v in models.items() if not v.get("unlisted")}, names)
+            self.assertEqual("local-vision" in models, vision)
+            self.assertEqual(provider["settings"]["baseURL"], f"http://127.0.0.1:{18760 if vision else 18761}/v1")
+            for profile in provider["models"].values():
+                self.assertEqual(profile["capabilities"]["input"], ["text", "image", "pdf"] if vision else ["text"])
+            self.assertEqual("mcp" in client, cua)
+            if cua:
+                self.assertEqual(list(client["mcp"]["servers"]), ["cua"])
+                self.assertEqual(client["agents"]["local"]["permissions"][-1],
+                                 dict(action="cua_control", resource="*", effect="ask"))
+                self.assertEqual([p["resource"] for p in client["policies"]
+                                  if p["action"] == "mcp.use" and p["effect"] == "allow"], ["cua"])
+        with self.assertRaises(SystemExit):
+            render.profiles({"puli"}, vision=True)
+
+    def test_isolated_trials_never_inherit_cua(self):
+        config = render.profiles({"code"}, vision=True, cua=True)["opencode.json"]
+        with TemporaryDirectory() as folder, patch.object(coding, "ROOT", Path(folder)):
+            (coding.ROOT / "opencode.json").write_text(config)
+            (coding.ROOT / "bench").symlink_to(render.ROOT / "bench")
+            work, env = coding.fixture(coding.ROOT, "code", "http://127.0.0.1:1", 2048)
+            client = json.loads((work / "opencode.json").read_text())
+            self.assertNotIn("mcp", client)
+            self.assertFalse(any(p["action"] == "cua_control" for p in client["agents"]["local"]["permissions"]))
+            self.assertEqual(env["OPENCODE_DISABLE_PROJECT_CONFIG"], "1")
+            self.assertEqual(env["OPENCODE_CONFIG"], str(work / "opencode.json"))
+
     def test_only_local_tool_help_is_enabled(self):
         client = json.loads(render.profiles({"puli"})["opencode.json"])
         original = json.loads((render.CONFIG / "opencode.json").read_text())

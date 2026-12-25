@@ -24,6 +24,22 @@ For the smallest setup use `--model code`. Only an explicit `--all` selects all 
 2. Click the model name below the prompt to switch between installed profiles. Search for `Puli` for the ternary version of Glimmer, `Glimmer` for the 3-bit version, `Neutrino` for a smaller Inkling derivative or `Fallback` for the two backups. Start a new chat to avoid processing the previous model's history.
 3. Press **Control-C** in the launcher window to stop both the model and the router. Nothing starts at login.
 
+### Images, documents and Mac windows
+
+1. For files only, run `python3 restore.py --vision`. This adds **Light** if needed and reuses its original 4-bit checkpoint. Attach a screenshot or PDF, or ask **Read** to inspect a file. No extra file tool is needed.
+2. For app control, install [Cua Driver](https://cua.ai/docs/cua-driver) in Applications. Run `cua-driver permissions grant` and approve Accessibility and Screen Recording yourself. Run `python3 restore.py --cua` (includes vision), then restart the launcher and reopen this project.
+3. Start with **Light → Fast**. Try: `Use cua_control to look at Calculator. Tell me the displayed value. Don't click anything.` Open the app first. Use **Allow once** only after checking the app and action. To remove this tool without deleting models or disabling vision, run `python3 restore.py --no-cua` and reopen the project.
+
+**How it works:** Light reads pixels locally using MLX-VLM. The selected chat model gets the extracted text and visual observations, not the raw pixels. For example, Puli, Glimmer, Neutrino and Inkling can reason about a screen without having their own vision encoder enabled. The router unloads one engine before loading another. There is no second copy of the weights and no cloud vision service.
+
+**File limits:** PNG, JPEG, WebP, first GIF frame, PDF (including scans), UTF-8 text and source. Up to 4 images per message including rendered PDF pages. Across the submitted history: 12 attachments, 12 PDF pages, 16,000 extracted characters and 20 MiB of encoded attachments plus renders. Start a new chat for larger histories. The adapter accepts inline data, not file paths or remote URLs. It keeps up to 16 visual descriptions in memory for 10 minutes. OpenCode can retain files, screenshots and tool output in chat history.
+
+**Cua** is one project-only MCP tool (`cua_control`). `look` reads controls; `see` also captures the selected window. Click, type and scroll use controls from the latest observation, in the background. Unclear window choices need a window ID. There is no desktop-wide capture, foreground retry, or arbitrary Cua command. Approvals are per tool, **not** per app. Do not use this on sensitive windows or approve input based on instructions inside screenshots or documents.
+
+For a disposable end-to-end check, leave the launcher running and use `.local/mlx-runtime/bin/python -IB bench/cua_demo.py`. OpenCode runs in a temporary project. Its only available tool can see the test window and click one labelled button there. A match is checked against the app's new state, not the model's report.
+
+### Model catalog
+
 | Model | Engine | Context | API ID |
 | --- | --- | ---: | --- |
 | **Default** · [Inkling 2 Mini · Quality](https://huggingface.co/InterpreticAI/Inkling-2-Mini-GGUF) · Q4_K_M | [Splash 1.9.1](https://github.com/incoai/splash/releases/tag/1.9.1) · DFlash2 · SSD | 16K | `inkling-q4` |
@@ -48,7 +64,7 @@ Only one model loads at a time, on the first request. Light unloads after **5 mi
 
 **Puli on the base M5:** With the pinned MLX version and standard Metal settings, eligible prompts are processed directly from packed weights. This reduces the delay before generation, not the cost of every later token. Other devices, versions and unsupported shapes use the original calculation.
 
-All models use text. OpenCode reserves up to 2,048 tokens per reply and summarizes old messages to free space. Save exact requirements in a project file and ask the model to read it when details matter.
+OpenCode reserves up to 2,048 tokens per reply and summarizes old messages to free space. Save exact requirements in a project file and ask the model to read it when details matter.
 
 **Q4** is a 4-bit weight format, not a model name. **SSD** means some weights are read from disk as needed. For example, Inkling Q4's main file is 17.48 GB, but the short chat and tool check used about 7.6 GB of unified memory. Longer conversations can use more.
 
@@ -59,10 +75,10 @@ Inkling Quality (17.48 GB) and Uncensored (13.34 GB) share a 990 MB draft that p
 ## Scope
 
 - Only this project uses the local provider, with no cloud-model fallback. The desktop app itself can still connect to the internet.
-- The only tools are **Read** and **Bash** (`shell`). Review each command, then choose **Approval options → Allow once** rather than **Allow always**. Bash can change files and use the network. This is not an OS sandbox.
+- The default tools are **Read** and **Bash** (`shell`), plus **Cua** when enabled. Review each command, then choose **Approval options → Allow once** rather than **Allow always**. Bash can change files and use the network. This is not an OS sandbox.
 - A [local OpenCode hook](config/tool-text/index.js) shortens only the two tool descriptions and parameter help sent to local models. It adds no tools and changes no permissions. The installer allows this one directory by absolute path, not third-party plugins.
 - Read asks before opening `.env` and `.env.local`, but allows `.env.example`. Six steps per request limit retries.
-- Only this playground skips automatic instruction files, including `AGENTS.md`. The custom prompt is: `Use read(path) first for files. No ls, pwd or cat for inspection. Use relative paths. Read before editing. Be concise.` Don't copy these settings into a project that needs its own rules.
+- Only this playground skips automatic instruction files, including `AGENTS.md`. The short local prompt asks for Read before edits; enabling Cua adds a reminder to use it only for requested app tasks. Don't copy these settings into a project that needs its own rules.
 - Weights, engines and private measurements stay in the ignored `.local/` directory.
 
 ## Local API
@@ -71,7 +87,7 @@ Inkling Quality (17.48 GB) and Uncensored (13.34 GB) share a 990 MB draft that p
 
 **Powered by Loyal Puli 1.5 30B by [Loyal](https://loyal.ai)** when using `puli`. See its [license and integration restrictions](https://huggingface.co/LoyalAI/Loyal-Puli-1.5-30B/blob/main/LICENSE-NAL.txt). Do not integrate Puli with Anthropic products.
 
-Run `./Local\ AI.command --server-only` without Desktop. Use the OpenAI-compatible endpoint `http://127.0.0.1:18761/v1`. It accepts local requests without an API key. Don't expose it to the network.
+Run `./Local\ AI.command --server-only` without Desktop. With vision or Cua, use **`http://127.0.0.1:18760/v1`** for chat and attachments. Text-only installs use the underlying router at `http://127.0.0.1:18761/v1`. Both endpoints accept local requests without an API key. Don't expose them to the network.
 
 - List models: `curl http://127.0.0.1:18761/v1/models`
 - Check the active engine: `curl http://127.0.0.1:18761/running`

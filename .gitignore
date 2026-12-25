@@ -22,6 +22,8 @@
 /bench/*
 !/bench/README.md
 !/bench/*.py
+!/bench/vision-requirements.txt
+!/bench/CuaDemo.swift
 !/bench/sensor.m
 /puli/*
 !/puli/*.py

@@ -74,6 +74,21 @@ class ServeTests(unittest.TestCase):
         self.guard.assert_called_with("base", "live", 409600, benchmark=False)
         self.assert_drained()
 
+    def test_media_work_is_guarded_even_when_the_router_is_idle(self):
+        # A PDF parser is a child of the media adapter, not llama-swap.
+        self.children.return_value = 0
+        self.sample.side_effect = ["base", "during PDF"]
+        self.guard.side_effect = [None, RuntimeError("pressure")]
+        with (patch("gateway.Gateway") as gateway,
+              patch("bench.serve.time.sleep", return_value=None),
+              self.assertRaisesRegex(RuntimeError, "pressure")):
+            gateway.return_value.slot.locked.return_value = True
+            serve.serve(False, {"code"})
+        self.sample.assert_called_with(serve.os.getpid(), competition=False)
+        gateway.return_value.shutdown.assert_called_once()
+        gateway.return_value.server_close.assert_called_once()
+        self.assert_drained()
+
     def test_launch_error(self):
         self.children.return_value = 0
         self.spawn.side_effect = [self.router, OSError("launch failed")]

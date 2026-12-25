@@ -1,6 +1,6 @@
-"""List profiles offline. Download only with --model ID [ID ...] or --all."""
+"""List profiles offline. Install on request with --model, --all, --vision or --cua."""
 
-from argparse import ArgumentParser
+from argparse import ArgumentParser, BooleanOptionalAction
 import hashlib
 import json
 import os
@@ -194,7 +194,7 @@ def enable(active, selected):
     return enabled
 
 
-def main(check, requested, everything):
+def main(check, requested, everything, vision=False, cua=None):
     lock = json.loads((ROOT / "runtime.lock.json").read_text())
     models = lock["models"]
     catalog = json.loads((ROOT / "config/opencode.json").read_text())["providers"]["local"]["models"]
@@ -203,8 +203,10 @@ def main(check, requested, everything):
     if {m["draft"] for m in models.values() if "draft" in m} != lock["drafts"].keys():
         raise SystemExit("Missing or unused draft in the runtime lock.")
     current = ROOT / "opencode.json"
-    active = set(json.loads(current.read_text())["providers"]["local"]["models"]) if current.exists() else set()
-    if not check and not requested and not everything:
+    previous = json.loads(current.read_text()) if current.exists() else {}
+    installed = previous.get("providers", {}).get("local", {}).get("models", {})
+    active = set(installed)
+    if not check and not requested and not everything and not vision and cua is None:
         for key, item in catalog.items():
             model = models[key]
             size = sum(model["weights"].values())
@@ -217,7 +219,16 @@ def main(check, requested, everything):
         print("alt = optional smaller replacement, not included in --all.")
         print("Install: python3 restore.py --model inkling-q4 puli   |   Verify: python3 restore.py --check")
         return
-    selected = models.keys() - ALTERNATIVES.keys() if everything else set(requested or active)
+    selected = models.keys() - ALTERNATIVES.keys() if everything else set(requested or (active if check else ()))
+    if cua is None:
+        cua = "cua" in previous.get("mcp", {}).get("servers", {})
+    if cua and not os.access("/Applications/CuaDriver.app/Contents/MacOS/cua-driver", os.X_OK):
+        raise SystemExit("Install Cua Driver in /Applications first, or use --no-cua. See README.md.")
+    vision = vision or cua or any("image" in m["capabilities"]["input"] for m in installed.values())
+    if vision:
+        if not all((ROOT / "bench" / name).is_file() for name in ("gateway.py", "attachments.py", "vision.py")):
+            raise SystemExit("Missing local media adapter. See README.md.")
+        selected.add("code")
     unknown = (active | selected) - models.keys()
     if unknown:
         raise SystemExit("Unknown model: " + ", ".join(sorted(unknown)) + ". Run python3 restore.py to list IDs.")
@@ -232,6 +243,8 @@ def main(check, requested, everything):
     if not (ROOT / "metal.py").is_file():
         raise SystemExit("Missing local Apple silicon launcher: metal.py")
     python_runtime(check)
+    if vision:
+        python_runtime(check, vision=True)
     for asset in lock["assets"]:
         if "profiles" not in asset or selected.intersection(asset["profiles"]):
             binary(asset, check)
@@ -246,7 +259,8 @@ def main(check, requested, everything):
         if check != "quick":
             print(key, "verified")
     subprocess.run(
-        [LOCAL / "mlx-runtime/bin/python", "-I", "-B", ROOT / "config/render.py", check or "install", *sorted(enabled)],
+        [LOCAL / "mlx-runtime/bin/python", "-I", "-B", ROOT / "config/render.py", check or "install",
+         *(["--vision"] if vision else []), *(["--cua"] if cua else []), *sorted(enabled)],
         check=True,
     )
     if check == "full":
@@ -255,11 +269,12 @@ def main(check, requested, everything):
             cwd=ROOT,
             check=True,
         )
-    print("Enabled:", ", ".join(sorted(enabled)))
+    print("Enabled:", ", ".join(sorted(enabled)), "| vision:", vision, "| Cua:", cua)
 
 
-def python_runtime(check):
-    venv = LOCAL / "mlx-runtime"
+def python_runtime(check, vision=False):
+    venv = LOCAL / ("vision-runtime" if vision else "mlx-runtime")
+    requirements = ROOT / ("bench/vision-requirements.txt" if vision else "requirements.txt")
     py = venv / "bin/python"
     if not check:
         env = dict(
@@ -267,7 +282,8 @@ def python_runtime(check):
             UV_PYTHON_INSTALL_DIR=str(LOCAL / "python"),
             SETUPTOOLS_SCM_PRETEND_VERSION_FOR_MLX_LM=MLX_LM,
         )
-        subprocess.run(["uv", "python", "install", "--no-bin", "--no-registry", PYTHON], env=env, check=True)
+        if not vision:
+            subprocess.run(["uv", "python", "install", "--no-bin", "--no-registry", PYTHON], env=env, check=True)
         if not venv.exists():
             subprocess.run(["uv", "venv", "--managed-python", "--python", PYTHON, venv], env=env, check=True)
     if not os.access(py, os.X_OK):
@@ -278,20 +294,25 @@ def python_runtime(check):
     if version != PYTHON or (LOCAL / "python").resolve() not in py.resolve().parents:
         raise SystemExit(f"Wrong Python environment: {venv}. See README.md.")
     if not check:
-        subprocess.run(["uv", "pip", "sync", "--python", py, ROOT / "requirements.txt"], env=env, check=True)
-    if not (venv / "lib/python3.12/site-packages/mlx_lm/server_v2/__main__.py").is_file():
-        raise SystemExit("Missing MLX-LM. Run python3 restore.py --model ID.")
+        subprocess.run(["uv", "pip", "sync", "--compile-bytecode", "--python", py, requirements], env=env, check=True)
+    packages = venv / "lib/python3.12/site-packages"
+    required = ["mlx_vlm/__init__.py"] if vision else ["mlx_lm/server_v2/__main__.py", "pypdfium2/__init__.py"]
+    if not all((packages / name).is_file() for name in required):
+        raise SystemExit(f"Incomplete runtime: {venv}. Run python3 restore.py --model ID.")
     if check != "quick":
         subprocess.run(["uv", "pip", "check", "--offline", "--python", py], check=True)
         versions = json.loads(
             subprocess.check_output(["uv", "pip", "list", "--offline", "--format", "json", "--python", py])
         )
         installed = {p["name"]: p["version"] for p in versions}
-        spec = (ROOT / "requirements.txt").read_text().splitlines()
+        spec = requirements.read_text().splitlines()
         pinned = dict(line.split("==", 1) for line in spec if "==" in line)
-        pinned["mlx-lm"] = MLX_LM
+        if not vision:
+            pinned["mlx-lm"] = MLX_LM
         if installed != pinned:
-            raise SystemExit("Python packages differ from the lock. Run python3 restore.py --model ID.")
+            raise SystemExit(f"Python packages differ from {requirements.name}. Run python3 restore.py --model ID.")
+        if vision:
+            return
         origin = json.loads(
             subprocess.check_output(
                 [
@@ -318,5 +339,7 @@ if __name__ == "__main__":
     scope = parser.add_mutually_exclusive_group()
     scope.add_argument("--model", nargs="+", metavar="ID", help="Choose one or more profiles by ID")
     scope.add_argument("--all", action="store_true", help="Select all standard profiles, not alternatives")
+    parser.add_argument("--vision", action="store_true", help="Add Light and its shared image and PDF reader")
+    parser.add_argument("--cua", action=BooleanOptionalAction, help="Enable the project Cua tool (implies --vision), or disable just the tool")
     args = parser.parse_args()
-    main(args.check, args.model, args.all)
+    main(args.check, args.model, args.all, args.vision, args.cua)

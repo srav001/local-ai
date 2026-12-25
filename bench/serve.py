@@ -1,6 +1,7 @@
 """Run just this playground's router and monitor its worker on Apple silicon."""
 
 import ctypes as C
+import json
 import os
 from pathlib import Path
 import signal
@@ -42,7 +43,7 @@ def drain(router):
         remaining = _servers(router.pid)
 
 
-def serve(desktop):
+def serve(desktop, media_models=()):
     stopping = False
 
     def stop(*_):
@@ -59,7 +60,7 @@ def serve(desktop):
         [ROOT / ".local/tools/swap/llama-swap", "-config", "models.yaml", "-listen", ADDRESS],
         cwd=ROOT, start_new_session=True, env={**os.environ, "LOCAL_AI_SENSOR": sensor_path()},
     )
-    opener = None
+    opener = gateway = None
     try:
         ready = active = False
         child = C.c_int()
@@ -70,12 +71,16 @@ def serve(desktop):
             count = _children(router.pid, C.byref(child), C.sizeof(child))
             if count < 0:
                 raise RuntimeError("Could not monitor router workers.")
-            if count:
-                check_memory(base, _sample(router.pid, competition=False), physical, benchmark=False)
+            busy = bool(count) or bool(gateway and gateway.slot.locked())
+            if busy:
+                # Include the media adapter and its short-lived PDF helper,
+                # not only the model process tree owned by llama-swap.
+                pid = os.getpid() if gateway else router.pid
+                check_memory(base, _sample(pid, competition=False), physical, benchmark=False)
             elif active or time.monotonic() - last_idle > 5:
                 base = _sample(None, competition=False)
                 last_idle = time.monotonic()
-            active = bool(count)
+            active = busy
             if not ready:
                 try:
                     with http.open(f"http://{ADDRESS}/v1/models", timeout=0.1):
@@ -84,6 +89,11 @@ def serve(desktop):
                     if time.monotonic() > deadline:
                         raise RuntimeError("Local AI did not become ready.") from None
                 if ready:
+                    if media_models:
+                        from gateway import Gateway
+                        gateway = Gateway(ADDRESS, media_models)
+                        gateway.start()
+                        print("Image and PDF input ready at 127.0.0.1:18760.", flush=True)
                     print("Local AI ready. Guard: 15 GB. Idle unload: Light 5 min, others 1 min. Control-C to stop.", flush=True)
                     if desktop:
                         opener = subprocess.Popen(["/usr/bin/open", "-b", "ai.opencode.desktop",
@@ -96,6 +106,9 @@ def serve(desktop):
         if not stopping:
             raise RuntimeError("Router startup failed." if not ready else f"Router exited: {router.returncode}")
     finally:
+        if gateway:
+            gateway.shutdown()
+            gateway.server_close()
         drain(router)
         if opener and opener.poll() is None:
             opener.terminate()
@@ -104,6 +117,8 @@ def serve(desktop):
 
 if __name__ == "__main__":
     try:
-        serve("--server-only" not in sys.argv[1:])
-    except RuntimeError as error:
+        provider = json.loads((ROOT / "opencode.json").read_text())["providers"]["local"]
+        media = provider["settings"]["baseURL"] == "http://127.0.0.1:18760/v1"
+        serve("--server-only" not in sys.argv[1:], provider["models"] if media else ())
+    except (OSError, RuntimeError) as error:
         raise SystemExit(f"Local AI stopped: {error}")

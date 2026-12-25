@@ -64,6 +64,12 @@ def fixture(
     work = base / "work"
     subprocess.run(["git", "init", "-q"], check=True, cwd=work, env=env)
     config = json.loads((ROOT / "opencode.json").read_text())
+    # Trial workspaces never inherit access to the Mac or a parent project's MCP.
+    env.update(OPENCODE_DISABLE_PROJECT_CONFIG="1", OPENCODE_CONFIG=str(work / "opencode.json"))
+    config.pop("mcp", None)
+    config["policies"] = [p for p in config["policies"] if p["action"] != "mcp.use" or p["effect"] == "deny"]
+    agent = config["agents"]["local"]
+    agent["permissions"] = [p for p in agent["permissions"] if p["action"] != "cua_control"]
     # Both the configured shell and environment point to a data-only test
     # double. No generated command runs in the real login shell.
     shell = base / "bin/bash"
