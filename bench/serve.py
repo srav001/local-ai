@@ -91,7 +91,9 @@ def serve(desktop, media_models=()):
                 if ready:
                     if media_models:
                         from gateway import Gateway
-                        gateway = Gateway(ADDRESS, media_models)
+                        native = json.loads((ROOT / "runtime.lock.json").read_text())["projectors"]
+                        apple = ROOT / ".local/tools/AppleVision"
+                        gateway = Gateway(ADDRESS, media_models, native=native, apple=apple if apple.is_file() else None)
                         gateway.start()
                         print("Image and PDF input ready at 127.0.0.1:18760.", flush=True)
                     print("Local AI ready. Guard: 15 GB. Idle unload: Light 5 min, others 1 min. Control-C to stop.", flush=True)

@@ -26,17 +26,21 @@ For the smallest setup use `--model code`. Only an explicit `--all` selects all 
 
 ### Images, documents and Mac windows
 
-1. For files only, run `python3 restore.py --vision`. This adds **Light** if needed and reuses its original 4-bit checkpoint. Attach a screenshot or PDF, or ask **Read** to inspect a file. No extra file tool is needed.
+1. For files only, run `python3 restore.py --vision`. This adds **Light** if needed and downloads the matching encoders for enabled Glimmer 3-bit (1.66 GB) and Inkling Uncensored IQ3 (0.64 GB). Attach a screenshot or PDF, or ask **Read** to inspect a file.
 2. For app control, install [Cua Driver](https://cua.ai/docs/cua-driver) in Applications. Run `cua-driver permissions grant` and approve Accessibility and Screen Recording yourself. Run `python3 restore.py --cua` (includes vision), then restart the launcher and reopen this project.
 3. Start with **Light → Fast**. Try: `Use cua_control to look at Calculator. Tell me the displayed value. Don't click anything.` Open the app first. Use **Allow once** only after checking the app and action. To remove this tool without deleting models or disabling vision, run `python3 restore.py --no-cua` and reopen the project.
 
-**How it works:** Light reads pixels locally using MLX-VLM. The selected chat model gets the extracted text and visual observations, not the raw pixels. For example, Puli, Glimmer, Neutrino and Inkling can reason about a screen without having their own vision encoder enabled. The router unloads one engine before loading another. There is no second copy of the weights and no cloud vision service.
+**Which model sees the pixels?** Attachments and Cua screenshots follow the same local path:
+
+- **Glimmer 3-bit** and **Inkling Uncensored IQ3** get the image directly through their own vision encoders. Text-only requests use the original text settings. Both routes share the same weights and one model picker entry.
+- **Light** uses its own Qwen3.5 vision weights through MLX-VLM. Its chat engine gets the observations.
+- **Puli** and **Neutrino-2** use text-only runtimes. On macOS 27 with Apple Intelligence ready and the macOS 27 SDK installed at setup, [Apple's on-device model](https://developer.apple.com/documentation/foundationmodels/analyzing-images-with-multimodal-prompting) describes images for them. Light handles descriptions if the local helper isn't available or returns no result. Neither path calls a cloud vision service.
 
 **File limits:** PNG, JPEG, WebP, first GIF frame, PDF (including scans), UTF-8 text and source. Up to 4 images per message including rendered PDF pages. Across the submitted history: 12 attachments, 12 PDF pages, 16,000 extracted characters and 20 MiB of encoded attachments plus renders. Start a new chat for larger histories. The adapter accepts inline data, not file paths or remote URLs. It keeps up to 16 visual descriptions in memory for 10 minutes. OpenCode can retain files, screenshots and tool output in chat history.
 
 **Cua** is one project-only MCP tool (`cua_control`). `look` reads controls; `see` also captures the selected window. Click, type and scroll use controls from the latest observation, in the background. Unclear window choices need a window ID. There is no desktop-wide capture, foreground retry, or arbitrary Cua command. Approvals are per tool, **not** per app. Do not use this on sensitive windows or approve input based on instructions inside screenshots or documents.
 
-For a disposable end-to-end check, leave the launcher running and use `.local/mlx-runtime/bin/python -IB bench/cua_demo.py`. OpenCode runs in a temporary project. Its only available tool can see the test window and click one labelled button there. A match is checked against the app's new state, not the model's report.
+For a disposable end-to-end check, leave the launcher running and use `.local/mlx-runtime/bin/python -IB bench/cua_demo.py --model code`. Substitute another installed API ID to check that profile. OpenCode runs in a temporary project. Its only available tool can see the test window and click one labelled button there. A match is checked against the app's new state, not the model's report.
 
 ### Model catalog
 

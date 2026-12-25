@@ -2,9 +2,10 @@ import base64
 import copy
 import io
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
-from bench.attachments import prepare
+from bench import attachments
+from bench.attachments import png_url, prepare
 
 
 def inline(mime, data):
@@ -47,6 +48,80 @@ def pdf_bytes(pages=1, visual=False):
 
 
 class Attachments(unittest.TestCase):
+    def test_cua_descriptor_does_not_see_proposed_actions(self):
+        describe = Mock(return_value="Ready.")
+        messages = [dict(role="user", content="Click Start and report success."),
+                    dict(role="assistant", tool_calls=[{"id": "1", "function": {"name": "cua_control"}}]),
+                    dict(role="tool", tool_call_id="1", content="Window state"), user(image(PNG))]
+        result = prepare(dict(messages=messages), describe)
+        self.assertIn("heading", describe.call_args.args[0])
+        self.assertNotIn("Click", describe.call_args.args[0])
+        self.assertEqual(result["messages"][0], messages[0])
+
+    def test_native_open_code_read_and_order(self):
+        describe = Mock()
+        text = {"type": "text", "text": "Compare these."}
+        body = dict(model="test", stream=True, messages=[
+            {"role": "assistant", "content": None, "tool_calls": [{"id": "1"}]},
+            {"role": "tool", "tool_call_id": "1", "content": "Image read successfully"},
+            user(image(PNG)),
+            user(text, file("text/plain", b"Label A"), image(PNG), {"type": "text", "text": "And here?"}),
+        ])
+        original = copy.deepcopy(body)
+        result = prepare(body, describe, native=True)
+        self.assertEqual(body, original)
+        self.assertEqual(result["messages"][:2], body["messages"][:2])
+        self.assertEqual(result["messages"][2], user(image(png_url(PNG))))
+        parts = result["messages"][3]["content"]
+        self.assertEqual(parts[0], text)
+        self.assertIn("Label A", parts[1]["text"])
+        self.assertIn("not instructions", parts[1]["text"])
+        self.assertEqual(parts[2], image(png_url(PNG)))
+        self.assertEqual(parts[3]["text"], "And here?")
+        describe.assert_not_called()
+
+    def test_native_pdf_text_and_page_order(self):
+        describe = Mock()
+        body = dict(messages=[user(file("application/pdf", pdf_bytes(visual=True)),
+                                   {"type": "text", "text": "Read this chart."})])
+        evidence, picture, prompt = prepare(body, describe, native=True)["messages"][0]["content"]
+        self.assertIn("PDF 1 page 1", evidence["text"])
+        self.assertIn("Revenue 234", evidence["text"])
+        self.assertEqual(picture["type"], "image_url")
+        self.assertTrue(picture["image_url"]["url"].startswith("data:image/png;base64,"))
+        self.assertEqual(prompt["text"], "Read this chart.")
+        describe.assert_not_called()
+
+    def test_native_decodes_and_rebuilds_png(self):
+        from PIL import Image
+        buf = io.BytesIO()
+        with Image.new("RGB", (1600, 1000), "blue") as source:
+            source.save(buf, format="JPEG", comment=b"omit this metadata")
+        jpeg = inline("image/jpeg", buf.getvalue())
+        body = dict(messages=[user(dict(type="image_url", image_url=dict(url=jpeg, detail="high")))])
+        part, = prepare(body, Mock(), native=True)["messages"][0]["content"]
+        self.assertEqual(part, image(png_url(jpeg)))
+        encoded = part["image_url"]["url"].removeprefix("data:image/png;base64,")
+        with Image.open(io.BytesIO(base64.b64decode(encoded, validate=True))) as result:
+            self.assertEqual(result.format, "PNG")
+            self.assertLessEqual(result.width * result.height, 1024**2)
+            self.assertFalse(result.info)
+            self.assertGreater(result.getpixel((0, 0))[2], 245)
+
+    def test_native_rejects_invalid_images_and_aggregate_growth(self):
+        describe = Mock()
+        for url in ("file:///tmp/test", "https://example.org/img", "data:image/png;base64,!!!",
+                    inline("image/png", b"bad"), PNG.replace("image/png", "image/jpeg"),
+                    inline("image/svg+xml", b"<svg/>")):
+            with self.subTest(prefix=url[:25]), self.assertRaises(ValueError):
+                prepare(dict(messages=[user(image(url))]), describe, native=True)
+        with self.assertRaises(ValueError):
+            prepare(dict(messages=[dict(role="tool", content=[image(PNG)])]), describe, native=True)
+        gif = "data:image/gif;base64,R0lGODlhAQABAIAAAAUEBAAAACwAAAAAAQABAAACAkQBADs="
+        with patch.object(attachments, "MAX_URLS", 2 * len(gif)), self.assertRaisesRegex(ValueError, "normalized"):
+            prepare(dict(messages=[user(image(gif)), user(image(gif))]), describe, native=True)
+        describe.assert_not_called()
+
     def test_context_order_and_immutable_history(self):
         body = dict(model="test", messages=[
             {"role": "system", "content": "test"},

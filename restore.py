@@ -194,6 +194,22 @@ def enable(active, selected):
     return enabled
 
 
+def apple_vision():
+    """Optional on-device image descriptions. Light works without Apple Intelligence."""
+    if int(platform.mac_ver()[0].split(".")[0]) < 27:
+        return
+    target = LOCAL / "tools/AppleVision"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=target.parent) as tmp:
+        binary = Path(tmp) / target.name
+        result = subprocess.run(["/usr/bin/xcrun", "swiftc", "-parse-as-library", ROOT / "bench/AppleVision.swift",
+                                 "-o", binary], stderr=subprocess.PIPE)
+        if not result.returncode:
+            binary.replace(target)
+        else:
+            print("Apple image reader needs the macOS 27 SDK; Light remains available.")
+
+
 def main(check, requested, everything, vision=False, cua=None):
     lock = json.loads((ROOT / "runtime.lock.json").read_text())
     models = lock["models"]
@@ -249,6 +265,11 @@ def main(check, requested, everything, vision=False, cua=None):
         if "profiles" not in asset or selected.intersection(asset["profiles"]):
             binary(asset, check)
     verified = {} if check else shared_weights(models, selected)
+    if vision:
+        for key in sorted((selected if check else enabled) & lock["projectors"].keys()):
+            checkpoint(lock["projectors"][key], None, check, verified)
+        if not check:
+            apple_vision()
     drafts = {models[k].get("draft") for k in selected}
     for key, draft in lock["drafts"].items():
         if key in drafts:
@@ -339,7 +360,7 @@ if __name__ == "__main__":
     scope = parser.add_mutually_exclusive_group()
     scope.add_argument("--model", nargs="+", metavar="ID", help="Choose one or more profiles by ID")
     scope.add_argument("--all", action="store_true", help="Select all standard profiles, not alternatives")
-    parser.add_argument("--vision", action="store_true", help="Add Light and its shared image and PDF reader")
+    parser.add_argument("--vision", action="store_true", help="Add native image encoders, local image descriptions and PDF support")
     parser.add_argument("--cua", action=BooleanOptionalAction, help="Enable the project Cua tool (implies --vision), or disable just the tool")
     args = parser.parse_args()
     main(args.check, args.model, args.all, args.vision, args.cua)

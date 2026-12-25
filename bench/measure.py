@@ -12,7 +12,6 @@ import ctypes as C
 from datetime import datetime
 import json
 import math
-import os
 from functools import cache
 from pathlib import Path
 import plistlib
@@ -52,6 +51,7 @@ def _sensor():
     lib.sample_host.argtypes = [C.POINTER(C.c_int64)]
     lib.inference_pids.argtypes = [C.POINTER(C.c_int), C.c_int, C.c_int]
     lib.descends_from.argtypes = [C.c_int, C.c_int]
+    lib.process_exited.argtypes = [C.c_int]
     return lib
 
 
@@ -124,10 +124,7 @@ def _tree_memory(pid, reads=None):
         size, rss = _process_memory(current, reads)
         count = _children(current, children, C.sizeof(children))
         if size is None or count < 0:
-            # A short-lived worker can exit after its parent was sampled.
-            try:
-                os.kill(current, 0)
-            except ProcessLookupError:
+            if _sensor().process_exited(current):
                 continue
             raise RuntimeError("Missing live worker memory counters")
         footprint += size

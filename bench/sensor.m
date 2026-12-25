@@ -60,8 +60,20 @@ int sample_host(int64_t *out) {
 }
 
 #import <libproc.h>
+#import <sys/proc.h>
 #import <sys/resource.h>
 #import <unistd.h>
+
+// A terminating helper can still accept kill(pid, 0) after its task counters
+// disappear. Never treat a denied or incomplete status read as an exit.
+int process_exited(pid_t pid) {
+    int mib[] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, pid};
+    struct kinfo_proc info;
+    size_t n = sizeof(info);
+    if (sysctl(mib, 4, &info, &n, NULL, 0)) return 0;
+    return n == 0 || (n == sizeof(info) &&
+        (info.kp_proc.p_stat == SZOMB || (info.kp_proc.p_flag & P_WEXIT)));
+}
 
 // The router can launch a Python worker which in turn starts a Metal engine.
 int descends_from(pid_t process, pid_t ancestor) {

@@ -88,33 +88,42 @@ def neutrino(port, context):
     )
 
 
-def splash(name, port, context, memory):
+def splash(name, port, context, memory, mmproj=None):
     tools = LOCAL / "tools/splash-1.9.1-arm64-macos26"
     qwen = name.startswith("qwen4")
     family = "Qwen4-35B-A3B" if qwen else "Inkling-2-Mini"
     # Explicit Fast and Think requests override this server-side default.
     inkling_budget = "256" if name in ("inkling-q4", "inkling-u3") else "32"
+    media = ["--language-only"] if mmproj is None else ["--mmproj", mmproj, "--max-image-pixels", "1048576"]
     os.environ["SPLASH_DATA_DIR"] = str(Path.home() / "data")
     python = tools / "python/bin/python3"
     os.execv(python, [
         python, "-I", "-B", tools / "install/launcher.py", "serve",
-        "--host", HOST, "--port", str(port), "--offline", "--language-only", "--no-webui",
+        "--host", HOST, "--port", str(port), "--offline", *media, "--no-webui",
         "--model", f"local/{name}", "--served-model-name", name, "--announce-served-name",
         "--model-dir", LOCAL / "models" / SPLASH[name],
         "--draft-model", LOCAL / "models" / f"{family}-DFlash2",
         "--max-context", str(context), "--max-memory", f"{memory}G", "--max-concurrent-requests", "1",
-        "--max-cache-disk", "0", "--max-request-size", "2M", "--sampling-default", "temperature=0",
+        "--max-cache-disk", "0", "--max-request-size", "24M" if mmproj else "2M", "--sampling-default", "temperature=0",
         "--default-reasoning-effort", "none", "--thinking-token-budget", "0" if qwen else inkling_budget,
     ])
 
 
-if __name__ == "__main__":
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", choices=[*SPLASH, "neutrino-2"])
     parser.add_argument("--port", required=True, type=int)
     parser.add_argument("--context", required=True, type=int)
     parser.add_argument("--memory", type=int, choices=range(7, 13), default=11, help="Splash Metal budget, GiB")
-    args = parser.parse_args()
+    parser.add_argument("--mmproj", type=Path, metavar="FILE", help="Local Inkling Uncensored vision projector")
+    args = parser.parse_args(argv)
+    if args.mmproj is not None and (args.model != "inkling-u3" or not args.mmproj.is_file()):
+        parser.error("--mmproj requires inkling-u3 and an existing local projector file")
+    return args
+
+
+if __name__ == "__main__":
+    args = parse_args()
     os.umask(0o077)
     home = LOCAL / "state" / args.model
     home.mkdir(parents=True, exist_ok=True)
@@ -124,6 +133,6 @@ if __name__ == "__main__":
         HF_HUB_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1", TRANSFORMERS_OFFLINE="1",
     )
     if args.model in SPLASH:
-        splash(args.model, args.port, args.context, args.memory)
+        splash(args.model, args.port, args.context, args.memory, args.mmproj)
     else:
         neutrino(args.port, args.context)

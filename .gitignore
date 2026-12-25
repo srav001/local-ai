@@ -24,6 +24,7 @@
 !/bench/*.py
 !/bench/vision-requirements.txt
 !/bench/CuaDemo.swift
+!/bench/AppleVision.swift
 !/bench/sensor.m
 /puli/*
 !/puli/*.py

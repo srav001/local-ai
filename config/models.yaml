@@ -52,10 +52,13 @@ models:
     checkEndpoint: /health
   glimmer-3bit:
     ttl: 60
+    macros: {input: "-b 512 -ub 256"}
+    # Keep the 1.66 GB image encoder and its scratch buffers off Metal.
+    vision: "--no-mmproj-offload -b 256 -ub 64 --image-max-tokens 256"
     cmd: >-
       .local/tools/llama/llama-server -m .local/models/Muse-Glimmer-1.5-30B-GGUF/IQ3_XXS/Muse-Glimmer-1.5-30B-IQ3_XXS.gguf
       --host 127.0.0.1 --port ${PORT} --alias glimmer-3bit
-      -c 16384 -np 1 -ngl 99 -fa on -b 512 -ub 256 --fit off
+      -c 16384 -np 1 -ngl 99 -fa on ${input} --fit off
       --no-warmup --no-context-shift --cache-ram 0 --temp 0 --jinja
       --reasoning on --reasoning-format deepseek --reasoning-effort low
       --offline --no-ui --cors-origins http://127.0.0.1:18761 --no-cors-credentials
@@ -75,9 +78,11 @@ models:
     checkEndpoint: /v1/models
   inkling-u3:
     ttl: 60
+    macros: {input: ""}
+    vision: ""
     cmd: >-
       .local/mlx-runtime/bin/python -I -B bench/worker.py
-      .local/mlx-runtime/bin/python -I -B metal.py inkling-u3 --port ${PORT} --context 16384
+      .local/mlx-runtime/bin/python -I -B metal.py inkling-u3 --port ${PORT} --context 16384 ${input}
       --lean --memory 9 --roomy --memory 12
     proxy: http://127.0.0.1:${PORT}
     checkEndpoint: /ready

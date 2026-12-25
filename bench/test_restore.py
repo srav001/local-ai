@@ -29,6 +29,15 @@ class ProjectTests(unittest.TestCase):
             self.assertEqual(provider["models"].keys(), names)
             self.assertEqual({k for k, v in models.items() if not v.get("unlisted")}, names)
             self.assertEqual("local-vision" in models, vision)
+            for model in ("glimmer-3bit", "inkling-u3"):
+                self.assertNotIn("--mmproj", models[model]["macros"]["input"])
+                self.assertNotIn("vision", models[model])
+                self.assertEqual(model + "-vision" in models, vision)
+                if vision:
+                    native = models[model + "-vision"]
+                    self.assertTrue(native["unlisted"])
+                    self.assertEqual(native["useModelName"], model)
+                    self.assertIn("--mmproj .local/models/", native["macros"]["input"])
             self.assertEqual(provider["settings"]["baseURL"], f"http://127.0.0.1:{18760 if vision else 18761}/v1")
             for profile in provider["models"].values():
                 self.assertEqual(profile["capabilities"]["input"], ["text", "image", "pdf"] if vision else ["text"])
@@ -125,6 +134,24 @@ class RestoreTests(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "No matching install"):
                     restore.main(mode, None, False)
         self.assertFalse(restore.LOCAL.exists())
+
+    def test_adding_vision_to_existing_install(self):
+        lock = json.loads((self.root / "runtime.lock.json").read_text())
+        (self.root / "bench").mkdir()
+        for file in ("gateway.py", "attachments.py", "vision.py"):
+            (self.root / "bench" / file).touch()
+        client = json.loads((self.root / "config/opencode.json").read_text())
+        catalog = client["providers"]["local"]["models"]
+        client["providers"]["local"]["models"] = {"glimmer-3bit": catalog["glimmer-3bit"]}
+        (self.root / "opencode.json").write_text(json.dumps(client))
+        with (patch("restore.platform.system", return_value="Darwin"), patch("restore.platform.machine", return_value="arm64"),
+              patch("restore.shutil.which", return_value="uv"), patch("restore.apple_vision") as apple,
+              patch("restore.binary"), patch("restore.python_runtime"), patch("restore.subprocess.run"),
+              patch("restore.checkpoint") as checkpoint, redirect_stdout(io.StringIO())):
+            restore.main(None, None, False, vision=True)
+        self.assertEqual([c.args[0] for c in checkpoint.call_args_list],
+                         [lock["projectors"]["glimmer-3bit"], lock["models"]["code"]])
+        apple.assert_called_once()
 
     @patch("restore.platform.system", return_value="Darwin")
     @patch("restore.platform.machine", return_value="arm64")

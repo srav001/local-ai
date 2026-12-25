@@ -12,6 +12,25 @@ from bench.measure import (
 
 
 class MemoryTests(unittest.TestCase):
+    @patch("bench.measure._sensor")
+    @patch("bench.measure._children")
+    @patch("bench.measure._process_memory")
+    def test_exiting_vision_helper_but_not_unreadable_live_worker(self, memory, children, sensor):
+        def descendants(pid, out, capacity):
+            if pid == 1:
+                out[0] = 2
+                return 1
+            return 0
+        children.side_effect = descendants
+        memory.side_effect = lambda pid, reads: (50, 60) if pid == 1 else (None, None)
+        exited = sensor.return_value.process_exited
+        exited.return_value = 1
+        self.assertEqual(_tree_memory(1), (50, 60))
+        exited.assert_called_once_with(2)
+        exited.return_value = 0
+        with self.assertRaisesRegex(RuntimeError, "Missing live"):
+            _tree_memory(1)
+
     @patch("bench.measure.subprocess.check_output")
     def test_only_internal_nvme_drivers(self, ioreg):
         def drive(location, key):

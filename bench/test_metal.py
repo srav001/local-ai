@@ -4,6 +4,7 @@ import http.client
 from http.server import BaseHTTPRequestHandler
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import threading
 import unittest
 from unittest.mock import patch
@@ -47,6 +48,28 @@ class MetalTests(unittest.TestCase):
 
     @patch.dict("os.environ")
     @patch("os.execv")
+    def test_inkling_vision(self, launch):
+        base = ["inkling-u3", "--port", "19001", "--context", "16384"]
+        with TemporaryDirectory() as directory:
+            projector = Path(directory) / "mmproj-F16.gguf"
+            projector.touch()
+            settings = metal.parse_args([*base, "--mmproj", str(projector), "--memory", "9"])
+            metal.splash(settings.model, settings.port, settings.context, settings.memory, settings.mmproj)
+            args = launch.call_args.args[1]
+            self.assertNotIn("--language-only", args)
+            self.assertIn("--offline", args)
+            for flag, expected in (
+                ("--mmproj", projector), ("--max-image-pixels", "1048576"), ("--max-request-size", "24M"),
+                ("--model-dir", metal.LOCAL / "models" / metal.SPLASH["inkling-u3"]), ("--max-memory", "9G"),
+            ):
+                self.assertEqual(args[args.index(flag) + 1], expected)
+            for name, file in (("inkling-u3", directory), ("inkling-u3", projector.with_suffix(".missing")),
+                               ("qwen4", projector), ("neutrino-2", projector)):
+                with self.subTest(name=name, file=file), patch("sys.stderr"), self.assertRaises(SystemExit):
+                    metal.parse_args([name, *base[1:], "--mmproj", str(file)])
+
+    @patch.dict("os.environ")
+    @patch("os.execv")
     def test_pinned_splash(self, launch):
         root = Path(__file__).resolve().parents[1]
         manifest = json.loads((root / "runtime.lock.json").read_text())
@@ -60,6 +83,9 @@ class MetalTests(unittest.TestCase):
                 args = launch.call_args.args[1]
                 for flag in ("--offline", "--no-webui", "--language-only"):
                     self.assertIn(flag, args)
+                self.assertNotIn("--mmproj", args)
+                self.assertNotIn("--max-image-pixels", args)
+                self.assertEqual(args[args.index("--max-request-size") + 1], "2M")
                 fast = 0 if alias.startswith("qwen4") else 32
                 default = 256 if alias in ("inkling-q4", "inkling-u3") else fast
                 budgets = {v["id"]: v["body"]["thinking_token_budget"] for v in models[alias]["variants"]}

@@ -74,14 +74,16 @@ def launch(folder, driver):
     raise RuntimeError("Cua did not identify the test window.")
 
 
-def demo(folder):
+def demo(folder, model="code"):
     from coding import CLI, ROOT, fixture
 
     project = json.loads((ROOT / "opencode.json").read_text())
     url = project["providers"]["local"]["settings"]["baseURL"].removesuffix("/v1")
     if url != "http://127.0.0.1:18760" or "cua" not in project.get("mcp", {}).get("servers", {}):
         raise SystemExit("Enable --cua, then start Local AI.command first.")
-    work, env = fixture(folder, "code", url, 256, variant="fast")
+    if model not in project["providers"]["local"]["models"]:
+        raise SystemExit("Choose an installed model ID.")
+    work, env = fixture(folder, model, url, 512, variant="fast")
     env["OPENCODE_DISABLE_MODELS_FETCH"] = "1"
     path = work / "opencode.json"
     cfg = json.loads(path.read_text())
@@ -105,16 +107,25 @@ def demo(folder):
     prompt = (f'Use cua_control with app "{APP}" and action "see" now. Read the large Select heading '
               'in the screenshot. Use action "click" once with the exact token of the button named '
               'in that heading. If no button matches do nothing. Report the observed result briefly.')
-    proc = subprocess.run([CLI, "run", "--standalone", "--format", "json", prompt], env=env, cwd=work,
-                          capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=240)
-    for line in proc.stdout.splitlines():
+    try:
+        proc = subprocess.run([CLI, "run", "--standalone", "--format", "json", prompt], env=env, cwd=work,
+                              capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
+        if proc.returncode:
+            raise SystemExit(f"OpenCode exited with status {proc.returncode}.")
+        output = proc.stdout
+    except subprocess.TimeoutExpired:
+        if not proof.is_file():
+            raise SystemExit("Timed out without a verified click.") from None
+        print("The click was verified, but OpenCode timed out writing its summary.")
+        output = ""
+    for line in output.splitlines():
         if not line.startswith("{"):
             continue
         event = json.loads(line)
         if event.get("type") == "tool_use":
             state = event["part"]["state"]
             print(event["part"]["tool"], state["input"].get("action"), state["status"])
-    if proc.returncode or not proof.is_file():
+    if not proof.is_file():
         raise SystemExit("No verified match. Check launcher, permissions and model output.")
     print("Verified in Cua Driver: Matched:", proof.read_text())
 
@@ -130,5 +141,9 @@ if __name__ == "__main__":
         finally:
             driver.close()
     else:
+        from argparse import ArgumentParser
+        parser = ArgumentParser(description=__doc__)
+        parser.add_argument("--model", default="code", help="Installed model ID (default: code)")
+        args = parser.parse_args()
         with TemporaryDirectory(dir=HERE.parent / ".local") as temp:
-            demo(Path(temp))
+            demo(Path(temp), args.model)

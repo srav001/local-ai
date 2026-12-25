@@ -25,6 +25,17 @@ def profiles(names, *, vision=False, cua=False):
         raise SystemExit("Select installed profiles from the catalog with restore.py --model.")
     for obj in (provider, router):
         obj["models"] = {k: v for k, v in obj["models"].items() if k in names}
+    projectors = json.loads((ROOT / "runtime.lock.json").read_text())["projectors"]
+    for name in sorted(names & projectors.keys()):
+        base = router["models"][name]
+        flags = base.pop("vision")
+        if vision:
+            projector = projectors[name]
+            filename, = projector["weights"]
+            path = Path(".local/models") / projector["id"].split("/")[-1] / filename
+            router["models"][name + "-vision"] = dict(
+                base, unlisted=True, useModelName=name,
+                macros={**base["macros"], "input": f"{flags} --mmproj {path}".strip()})
     if vision:
         if "code" not in names:
             raise SystemExit("The shared vision reader requires Light (code).")

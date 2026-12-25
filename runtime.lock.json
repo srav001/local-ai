@@ -362,6 +362,28 @@
       }
     }
   },
+  "projectors": {
+    "glimmer-3bit": {
+      "id": "meta-models/Muse-Glimmer-1.5-30B-GGUF",
+      "revision": "916bf4e6737f6e99751310a7d4c569f21da516aa",
+      "files": {
+        "mmproj-Muse-Glimmer-1.5-30B-INT4.gguf": "7b7ccaf0d05732d42c6c41add16616086cffdf426c7c55b9460db82429da2827"
+      },
+      "weights": {
+        "mmproj-Muse-Glimmer-1.5-30B-INT4.gguf": 1664293760
+      }
+    },
+    "inkling-u3": {
+      "id": "AtomicChat/Inkling-2-Mini-Uncensored-GGUF",
+      "revision": "2e6b4ff97f7db71b30bf472fb76d7bf66b60f9c8",
+      "files": {
+        "mmproj-Inkling-2-Mini-Uncensored-F16.gguf": "5a72e0b6e2bef13c3f455f4edb85df0c752b92ff76ab46af879eae088163efe6"
+      },
+      "weights": {
+        "mmproj-Inkling-2-Mini-Uncensored-F16.gguf": 639348448
+      }
+    }
+  },
   "drafts": {
     "inkling": {
       "id": "incoai/Inkling-2-Mini-DFlash2",
