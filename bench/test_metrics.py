@@ -38,8 +38,16 @@ class GenerationMetrics(unittest.TestCase):
         self.assertIsNone(native_rates(self.replies, "Puli decode: 56 tokens, 42 tok/s"))
         self.assertFalse(any("decode_tps" in q for q in self.replies))
         for q, rate in zip(self.replies, (2, 10, 14)):
-            q["engine_stats"] = {"decode_tok_s": rate}
+            q["engine_stats"] = {"completion_tokens": q["usage"]["completion_tokens"], "decode_tok_s": rate}
         self.assertEqual(native_rates(self.replies, ""), 12)
+
+    def test_neutrino_requires_a_matching_count(self):
+        for count in (None, 55, "56", 56.0, True):
+            for q in self.replies:
+                q["decode_tps"] = 120  # Previously scored request.
+                q["engine_stats"] = {"completion_tokens": count, "decode_tok_s": 120}
+            self.assertIsNone(native_rates(self.replies, ""))
+            self.assertFalse(any("decode_tps" in q for q in self.replies))
 
     def test_llama_log_counts_include_first_token_even_when_rate_excludes_it(self):
         # b13665: 80 completion tokens, but 79 / 2.07849 s = 38.01 tok/s.
@@ -81,14 +89,18 @@ class GenerationMetrics(unittest.TestCase):
 
     def test_summary_rejects_partial_or_mixed_samples(self):
         reply = dict(usage={"completion_tokens": 56}, finish="length", tools=[], tps=23,
-                     engine_stats={"decode_tok_s": 26})
+                     engine_stats={"completion_tokens": 56, "decode_tok_s": 26})
         r = dict(mode="panel", requests=[reply.copy() for _ in range(7)], warmup="GREEN")
+        r["requests"][0]["engine_stats"] = dict(reply["engine_stats"], decode_tok_s=1)
+        r["requests"][-1]["engine_stats"] = dict(reply["engine_stats"], decode_tok_s=19)
         summarize_rates(r, "")
         self.assertEqual((r["median_decode_tps"], r["median_tps"]), (26, 23))
+        self.assertEqual(r["min_decode_tps"], 19)
         for change in ({"error": "pressure"}, {"mode": "smoke"}, {"warmup": "RED"},
                        {"requests": []}, {"requests": r["requests"][:-1]},
                        {"requests": [*r["requests"][:-1], dict(reply, found=False)]}):
             trial = dict(r, **change)
             summarize_rates(trial, "")
             self.assertIsNone(trial["median_decode_tps"])
+            self.assertIsNone(trial["min_decode_tps"])
             self.assertIsNone(trial["median_tps"])

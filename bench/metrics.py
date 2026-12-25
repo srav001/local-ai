@@ -16,17 +16,19 @@ def _rate(value):
         return value
 
 
+def _matching_rate(stats, count, size, speed):
+    if isinstance(stats, dict) and type(count) is int and count > 0:
+        if type(stats.get(size)) is int and stats[size] == count:
+            return _rate(stats.get(speed))
+
+
 def native_rates(requests, log):
     counts = [q["usage"].get("completion_tokens") for q in requests]
-    rates = []
-    for q, count in zip(requests, counts):
-        rate = _rate((q.get("engine_stats") or {}).get("decode_tok_s"))
-        timings = q.get("timings")
-        if not rate and isinstance(timings, dict) and type(count) is int:
-            n = timings.get("predicted_n")
-            if type(n) is int and n == count and count > 0:
-                rate = _rate(timings.get("predicted_per_second"))
-        rates.append(rate)
+    rates = [
+        _matching_rate(q.get("engine_stats"), count, "completion_tokens", "decode_tok_s")
+        or _matching_rate(q.get("timings"), count, "predicted_n", "predicted_per_second")
+        for q, count in zip(requests, counts)
+    ]
 
     # Match the entire batch, including warmup. Never shift a later timing
     # onto an earlier request or replace a rate from the response itself.
@@ -46,6 +48,8 @@ def native_rates(requests, log):
     for q, rate in zip(requests, rates):
         if rate:
             q["decode_tps"] = rate
+        else:
+            q.pop("decode_tps", None)
     # Request zero is always the warmup.
     return statistics.median(rates[1:]) if len(rates) > 1 and all(rates[1:]) else None
 
@@ -68,6 +72,7 @@ def summarize_rates(result, log):
         )
     )
     result["median_decode_tps"] = native if complete else None
+    result["min_decode_tps"] = min(r["decode_tps"] for r in panel) if complete and native else None
     result["median_tps"] = (
         statistics.median(r["tps"] for r in panel) if complete and all(r["tps"] for r in panel) else None
     )

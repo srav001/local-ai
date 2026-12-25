@@ -471,7 +471,9 @@ def run(args):
                     r[metric] = statistics.mean(values) if values else None
             summarize_rates(result, log.read_text(errors="replace"))
             if result["median_decode_tps"]:
-                print(f"Generation excluding warmup (median): {result['median_decode_tps']:.2f} tokens/s")
+                delivered = statistics.median(r["delivered_tps"] for r in result["requests"][1:])
+                print(f"{args.mode} after warmup: decode {result['median_decode_tps']:.2f} median, "
+                      f"{result['min_decode_tps']:.2f} minimum; including prompt {delivered:.2f} median tokens/s")
             if completed := result.get("tasks"):
                 clean = sum(t["success"] for t in completed)
                 print(
