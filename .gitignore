@@ -16,6 +16,9 @@
 !/config/opencode.json
 !/config/models.yaml
 !/config/render.py
+!/config/tool-text/
+/config/tool-text/*
+!/config/tool-text/index.js
 /bench/*
 !/bench/README.md
 !/bench/*.py

@@ -12,6 +12,44 @@ import unittest
 from unittest.mock import patch
 
 import restore
+import coding
+from config import render
+
+
+class ProjectTests(unittest.TestCase):
+    def test_only_local_tool_help_is_enabled(self):
+        client = json.loads(render.profiles({"puli"})["opencode.json"])
+        original = json.loads((render.CONFIG / "opencode.json").read_text())
+        path = str(render.CONFIG / "tool-text")
+        self.assertEqual(client["plugins"], [*original["plugins"], path])
+        self.assertEqual([p for p in client["policies"] if p["action"] == "plugin.use"], [
+            dict(action="plugin.use", resource="*", effect="deny"),
+            dict(action="plugin.use", resource=path, effect="allow"),
+        ])
+        self.assertEqual(client["agents"], original["agents"])
+
+    def test_single_profile_tool_fixture(self):
+        with TemporaryDirectory() as folder, patch.object(coding, "ROOT", Path(folder)):
+            (coding.ROOT / "opencode.json").write_text(render.profiles({"puli"})["opencode.json"])
+            (coding.ROOT / "bench").symlink_to(render.ROOT / "bench")
+            work, _ = coding.fixture(coding.ROOT, "puli", "http://127.0.0.1:1", 2048, variant="fast")
+            client = json.loads((work / "opencode.json").read_text())
+            self.assertEqual(client["agents"]["local"]["model"], "local/puli#fast")
+            self.assertEqual(list(client["providers"]["local"]["models"]), ["puli"])
+
+    def test_hook_requires_dedicated_directory(self):
+        for case in ("extra", "link", "glob?"):
+            with self.subTest(case=case), TemporaryDirectory() as folder:
+                config = Path(folder).resolve() / case
+                shutil.copytree(render.CONFIG, config)
+                hook = config / "tool-text"
+                if case == "extra":
+                    (hook / "package.json").write_text("{}")
+                elif case == "link":
+                    (hook / "index.js").unlink()
+                    (hook / "index.js").symlink_to(render.CONFIG / "tool-text/index.js")
+                with patch.object(render, "CONFIG", config), self.assertRaisesRegex(SystemExit, "tool-text"):
+                    render.profiles({"puli"})
 
 
 class RestoreTests(unittest.TestCase):

@@ -26,6 +26,15 @@ def profiles(names):
         obj["models"] = {k: v for k, v in obj["models"].items() if k in names}
     if client["model"] not in {f"local/{name}" for name in names}:
         client["model"] = "local/" + next(iter(provider["models"]))
+    # OpenCode loads a directory, not a file. Allow only this entry point
+    # after the wildcard deny; another package or server file could take precedence.
+    hook = CONFIG / "tool-text"
+    script = hook / "index.js"
+    if (any(c in str(hook) for c in "*?") or script.resolve() != script or not script.is_file()
+            or any(p.name not in {"index.js", ".DS_Store"} for p in hook.iterdir())):
+        raise SystemExit("Expected only config/tool-text/index.js in a real directory without * or ? in its path.")
+    client["plugins"].append(str(hook))
+    client["policies"].append(dict(action="plugin.use", resource=str(hook), effect="allow"))
     return {
         "opencode.json": json.dumps(client, ensure_ascii=False, indent=2) + "\n",
         "models.yaml": yaml.safe_dump(router, sort_keys=False, width=120),

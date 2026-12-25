@@ -75,7 +75,8 @@ def fixture(
     if sampling:
         provider["body"].update(sampling)
     key = model if model in provider["models"] else "target"
-    definition = provider["models"].get(model, provider["models"]["code"])
+    # The MLX worker uses its checkpoint path. Other profiles work without Light installed.
+    definition = provider["models"]["code" if key == "target" else key]
     definition["modelID"] = model
     definition["limit"]["output"] = turn_tokens
     provider["models"] = {key: definition}

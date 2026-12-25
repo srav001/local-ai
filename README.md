@@ -54,6 +54,7 @@ The default Inkling checkpoint is 8.67 GB. A small helper guesses groups of toke
 
 - Only this project uses the local provider, with no cloud-model fallback. The desktop app itself can still connect to the internet.
 - The only tools are **Read** and **Bash** (`shell`). Review each command, then choose **Approval options → Allow once** rather than **Allow always**. Bash can change files and use the network. This is not an OS sandbox.
+- A [local OpenCode hook](config/tool-text/index.js) shortens only the two tool descriptions and parameter help sent to local models. It adds no tools and changes no permissions. The installer allows this one directory by absolute path, not third-party plugins.
 - Read asks before opening `.env` and `.env.local`, but allows `.env.example`. Six steps per request limit retries.
 - Only this playground skips automatic instruction files, including `AGENTS.md`. The custom prompt is: `Use read(path) first for files. No ls, pwd or cat for inspection. Use relative paths. Read before editing. Be concise.` Don't copy these settings into a project that needs its own rules.
 - Weights, engines and private measurements stay in the ignored `.local/` directory.
