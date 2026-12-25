@@ -7,12 +7,14 @@ A local-only OpenCode playground for Apple silicon. **This repository contains c
 Use an Apple silicon Mac with macOS 26+, Command Line Tools, [OpenCode Desktop](https://opencode.ai/download) and [uv](https://docs.astral.sh/uv/). Tested with Desktop 2.6.7 and uv 0.13.8.
 
 1. Run `python3 restore.py` here for the offline catalog, storage estimates and enabled IDs.
-2. Choose one or more IDs, for example `python3 restore.py --model inkling puli`. Add Qwen4 Q4 later with `python3 restore.py --model qwen4`. Each command installs only the requested profiles, their required files and shared runtime. Previous choices remain enabled.
+2. Choose one or more IDs, for example `python3 restore.py --model inkling-q4 puli`. Add Qwen4 Q4 later with `python3 restore.py --model qwen4`. Each command installs only the requested profiles, their required files and shared runtime.
 3. Run `python3 restore.py --check` to verify the enabled profiles offline. Restart the launcher and reopen this project after adding models.
 
 **Upgrading Puli:** Stop the launcher, run `python3 restore.py --model puli glimmer-3bit` and relaunch. The `puli` ID now uses 1.5. Its local Metal file is versioned separately; the installer never reuses or deletes the 1.0 weights. Omit `glimmer-3bit` if you only want Puli.
 
-For the smallest setup use `--model code`. Only an explicit `--all` selects the entire catalog: about **140.2 GB** for unique weights, drafts and the Puli layout, plus runtimes and temporary space. You don't need every profile to use the app.
+For the smallest setup use `--model code`. Only an explicit `--all` selects all nine standard profiles: about **122.9 GB** for unique weights, drafts and the Puli layout, plus runtimes and temporary space.
+
+**Inkling has two slots: Quality and Uncensored.** The standard install uses Q4 and IQ3 respectively. The [smaller IQ2 model](https://huggingface.co/AtomicChat/Inkling-2-Mini-GGUF) (`inkling`) and IQ2 Uncensored (`inkling-u2`) are opt-in alternatives, excluded from `--all`. Installing a different size replaces only its entry in OpenCode, without deleting any files. Other models stay enabled.
 
 ## Use OpenCode
 
@@ -24,15 +26,13 @@ For the smallest setup use `--model code`. Only an explicit `--all` selects the 
 
 | Model | Engine | Context | API ID |
 | --- | --- | ---: | --- |
-| **Default** · [Inkling 2 Mini](https://huggingface.co/AtomicChat/Inkling-2-Mini-GGUF) · AD-IQ2_M | [Splash 1.9.1](https://github.com/incoai/splash/releases/tag/1.9.1) · DFlash2 | 16K | `inkling` |
-| [Inkling 2 Mini](https://huggingface.co/InterpreticAI/Inkling-2-Mini-GGUF) · Q4_K_M | Splash · DFlash2 · SSD | 16K | `inkling-q4` |
+| **Default** · [Inkling 2 Mini · Quality](https://huggingface.co/InterpreticAI/Inkling-2-Mini-GGUF) · Q4_K_M | [Splash 1.9.1](https://github.com/incoai/splash/releases/tag/1.9.1) · DFlash2 · SSD | 16K | `inkling-q4` |
+| [Inkling 2 Mini · Uncensored](https://huggingface.co/AtomicChat/Inkling-2-Mini-Uncensored-GGUF) · AD-IQ3_S | Splash · DFlash2 · SSD | 16K | `inkling-u3` |
 | **Primary** · [Loyal Puli 1.5 30B](https://huggingface.co/LoyalAI/Loyal-Puli-1.5-30B) · [Muse Glimmer 1.5 base](https://huggingface.co/LoyalAI/Loyal-Puli-1.5-30B/blob/0a1513241ed08e53fcc3e6695f7bb0b69249c4a4/pack.json) | MLX · native ternary | 16K | `puli` |
 | [Muse Glimmer 1.5 30B](https://huggingface.co/magnitudedev/Muse-Glimmer-1.5-30B-GGUF) · Magnitude IQ3_XXS | llama.cpp · Metal | 16K | `glimmer-3bit` |
 | **Preferred Qwen4** · [Qwen4 35B-A3B](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF) · UD-Q4_K_M | Splash · DFlash2 · SSD | 32K | `qwen4` |
 | Qwen4 35B-A3B · compact UD-IQ2_M | Splash · DFlash2 · SSD | 32K | `qwen4-iq2` |
 | **Optional** · [Neutrino-2](https://huggingface.co/FermionResearch/Neutrino-2) · compressed Inkling | [Fermion 0.3.24](https://pypi.org/project/fermion-research/0.3.24/) · v4 draft · Fermion-KV | 32K | `neutrino-2` |
-| [Inkling Uncensored](https://huggingface.co/AtomicChat/Inkling-2-Mini-Uncensored-GGUF) · smaller AD-IQ2_M | Splash · DFlash2 · SSD | 16K | `inkling-u2` |
-| Inkling Uncensored · larger AD-IQ3_S | Splash · DFlash2 · SSD | 16K | `inkling-u3` |
 | **Fallback · Light** · [Qwen3.5 4B](https://huggingface.co/mlx-community/Qwen3.5-4B-MLX-4bit) · 4-bit | MLX-LM | 32K | `code` |
 | **Fallback · Expert** · [MiniCPM5 15B](https://huggingface.co/bartowski/MiniCPM5-15B-A2.5B-GGUF) · Q3_K_M | llama.cpp · Metal | 16K | `expert` |
 
@@ -73,9 +73,9 @@ Run `./Local\ AI.command --server-only` without Desktop. Use the OpenAI-compatib
 
 ## Configuration and recovery
 
-- [OpenCode settings](config/opencode.json) and [router settings](config/models.yaml) are source templates. The installer builds ignored `opencode.json` and `models.yaml` files at the project root with only the enabled IDs. Inkling is the default when installed; otherwise the first enabled catalog entry is used. Edit the templates, not the generated files.
+- [OpenCode settings](config/opencode.json) and [router settings](config/models.yaml) are source templates. The installer builds ignored `opencode.json` and `models.yaml` files at the project root with only the enabled IDs. Inkling Quality is the default when installed; otherwise the first enabled catalog entry is used. Edit the templates, not the generated files.
 - [Runtime lock](runtime.lock.json) stores upstream URLs, revisions, sizes and SHA-256 checksums, not the files themselves. Models and engines come directly from their publishers on explicit installation. Puli creates a 6.25 GB local Metal layout without changing the weights. Nothing modifies global OpenCode settings.
-- `python3 restore.py --check --model qwen4` checks only that installed profile and its dependencies. Use `--check --all` to require the entire catalog. Checks never download models. The launcher's `--quick` check tests startup files without hashing large weights.
+- `python3 restore.py --check --model qwen4` checks only that installed profile and its dependencies. Use `--check --all` to require all nine standard profiles. Checks never download models. The launcher's `--quick` check tests startup files without hashing large weights.
 - If verification fails, move the reported bad file aside (for an engine, its folder under `.local/tools`), then rerun `python3 restore.py --model ID` with the affected ID. After moving the project, move `.local/mlx-runtime` aside before reinstalling. Keep the rest of `.local`.
 
 [How the optional benchmarks work](bench/README.md)

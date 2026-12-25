@@ -53,6 +53,17 @@ class ProjectTests(unittest.TestCase):
 
 
 class RestoreTests(unittest.TestCase):
+    def test_install_switches_one_precision_per_inkling(self):
+        standard = {"puli", "inkling-q4", "inkling-u3"}
+        compact = {"puli", "inkling", "inkling-u2"}
+        self.assertEqual(restore.enable(compact, standard), standard)
+        self.assertEqual(restore.enable(standard, compact), compact)
+        self.assertEqual(restore.enable(standard | compact, {"puli"}), standard)
+        self.assertEqual(restore.enable(standard, {"inkling"}), {"puli", "inkling", "inkling-u3"})
+        for alt, default in restore.ALTERNATIVES.items():
+            with self.assertRaisesRegex(SystemExit, "Choose one"):
+                restore.main(None, [alt, default], False)
+
     def setUp(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -94,6 +105,13 @@ class RestoreTests(unittest.TestCase):
         self.assertEqual([c.args[0]["destination"] for c in binary.call_args_list],
                          ["swap", "splash-1.9.1-arm64-macos26"])
         self.assertEqual(run.call_args.args[0][-2:], ["install", "qwen4"])
+        checkpoint.reset_mock()
+        with redirect_stdout(io.StringIO()):
+            restore.main(None, None, True)
+        standard = set(lock["models"]) - {"inkling", "inkling-u2"}
+        self.assertEqual(run.call_args.args[0][-len(standard) - 1:], ["install", *sorted(standard)])
+        for alt in ("inkling", "inkling-u2"):
+            self.assertNotIn(lock["models"][alt], [c.args[0] for c in checkpoint.call_args_list])
         client = json.loads((self.root / "config/opencode.json").read_text())
         catalog = client["providers"]["local"]["models"]
         client["providers"]["local"]["models"] = {"qwen4": catalog["qwen4"]}

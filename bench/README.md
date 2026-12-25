@@ -7,7 +7,7 @@ These local benchmarks are opt-in. The playground launcher also uses `serve.py` 
 3. Run a diagnostic with the pinned engine flags. Choose an API ID from the [model table](../README.md) and change the name on each run. These are single-model runs, not simultaneous benchmarks.
 
 ```sh
-.local/mlx-runtime/bin/python bench/trial.py --profile inkling --name inkling-smoke --mobile
+.local/mlx-runtime/bin/python bench/trial.py --profile inkling-q4 --name inkling-smoke --mobile
 .local/mlx-runtime/bin/python bench/trial.py --profile puli --name puli-smoke --mobile
 .local/mlx-runtime/bin/python bench/trial.py --profile neutrino-2 --name neutrino-smoke --mobile
 .local/mlx-runtime/bin/python bench/trial.py --profile neutrino-2 --name json-six --mode structured --tokens 256 --display

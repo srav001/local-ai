@@ -1,6 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "model": "local/inkling",
+  "model": "local/inkling-q4",
   "default_agent": "local",
   "shell": "/bin/bash",
   "providers": {
@@ -67,7 +67,7 @@
         },
         "neutrino-2": {
           "modelID": "neutrino-2",
-          "name": "Neutrino-2 · Compressed Inkling · 32K",
+          "name": "Neutrino-2 · Fermion · 32K",
           "capabilities": {"tools": true, "input": ["text"], "output": ["text"], "reasoning": {"supported": false}},
           "limit": {"context": 32768, "input": 30720, "output": 2048},
           "variants": [
@@ -79,7 +79,7 @@
         },
         "inkling-u3": {
           "modelID": "inkling-u3",
-          "name": "Inkling 2 Mini · Uncensored · IQ3_S · 16K",
+          "name": "Inkling 2 Mini · Uncensored",
           "capabilities": {"tools": true, "input": ["text"], "output": ["text"], "reasoning": {"supported": false}},
           "limit": {"context": 16384, "input": 14336, "output": 2048},
           "variants": [
@@ -99,7 +99,7 @@
         },
         "inkling-q4": {
           "modelID": "inkling-q4",
-          "name": "Inkling 2 Mini · Q4_K_M · SSD · 16K",
+          "name": "Inkling 2 Mini · Quality",
           "capabilities": {"tools": true, "input": ["text"], "output": ["text"], "reasoning": {"supported": false}},
           "limit": {"context": 16384, "input": 14336, "output": 2048},
           "variants": [

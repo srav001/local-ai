@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent
 LOCAL = ROOT / ".local"
 PYTHON = "3.12.16"
 MLX_LM = "0.32.2+gbd0c171d51c"
+ALTERNATIVES = {"inkling": "inkling-q4", "inkling-u2": "inkling-u3"}
 
 
 def verify(path, expected, check):
@@ -182,6 +183,17 @@ def checkpoint(model, context, check, verified):
             raise SystemExit(f"Wrong link: {link}")
 
 
+def enable(active, selected):
+    """Changing precision replaces the matching picker entry, not its files."""
+    enabled = active | selected
+    for compact, standard in ALTERNATIVES.items():
+        if {compact, standard} <= selected:
+            raise SystemExit(f"Choose one of {standard} or {compact}, not both.")
+        if {compact, standard} <= enabled:
+            enabled.remove(standard if compact in selected else compact)
+    return enabled
+
+
 def main(check, requested, everything):
     lock = json.loads((ROOT / "runtime.lock.json").read_text())
     models = lock["models"]
@@ -199,17 +211,19 @@ def main(check, requested, everything):
             if "draft" in model:
                 size += sum(lock["drafts"][model["draft"]]["weights"].values())
             size += model.get("metal_layout", {}).get("size", 0)
-            state = "enabled" if key in active else "-"
+            state = "enabled" if key in active else "alt" if key in ALTERNATIVES else "-"
             print(f"{key:14} {size / 1e9:5.1f} GB  {state:7}  {item['name']}")
         print("Per-profile sizes exclude engines. Shared files count once on disk.")
-        print("Install: python3 restore.py --model inkling puli   |   Verify: python3 restore.py --check")
+        print("alt = optional smaller replacement, not included in --all.")
+        print("Install: python3 restore.py --model inkling-q4 puli   |   Verify: python3 restore.py --check")
         return
-    selected = set(models) if everything else set(requested or active)
+    selected = models.keys() - ALTERNATIVES.keys() if everything else set(requested or active)
     unknown = (active | selected) - models.keys()
     if unknown:
         raise SystemExit("Unknown model: " + ", ".join(sorted(unknown)) + ". Run python3 restore.py to list IDs.")
     if not selected or (check and not selected <= active):
         raise SystemExit("No matching install. Choose profiles with python3 restore.py --model ID [ID ...].")
+    enabled = active if check else enable(active, selected)
     if (platform.system(), platform.machine()) != ("Darwin", "arm64"):
         raise SystemExit("This configuration is for Apple silicon Macs.")
     if check != "quick" and not shutil.which("uv"):
@@ -231,7 +245,6 @@ def main(check, requested, everything):
         checkpoint(model, catalog[key]["limit"]["context"], check, verified)
         if check != "quick":
             print(key, "verified")
-    enabled = active if check else active | selected
     subprocess.run(
         [LOCAL / "mlx-runtime/bin/python", "-I", "-B", ROOT / "config/render.py", check or "install", *sorted(enabled)],
         check=True,
@@ -304,6 +317,6 @@ if __name__ == "__main__":
     )
     scope = parser.add_mutually_exclusive_group()
     scope.add_argument("--model", nargs="+", metavar="ID", help="Choose one or more profiles by ID")
-    scope.add_argument("--all", action="store_true", help="Select every profile (large download)")
+    scope.add_argument("--all", action="store_true", help="Select all standard profiles, not alternatives")
     args = parser.parse_args()
     main(args.check, args.model, args.all)
