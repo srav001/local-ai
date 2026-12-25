@@ -82,6 +82,23 @@ def structured_cases():
         )
 
 
+def answer_cases():
+    """Short, objectively gradable replies. No code or responses are executed."""
+    for question, value in (
+        ("What does Python print? print('marble'[1:5:2])", "ab"),
+        ("How many distinct elements are in [4, 4, 7, 9, 4, 7]?", "3"),
+        ("What is the median of 19, 4, 20, 6, 10?", "10"),
+        ("Which job ran last? build 08:02, check 08:11, pack 07:55. Give the job name.", "check"),
+        ("What value is logged by JavaScript? console.log([2,7,9].map(x=>x*2)[1])", "14"),
+        ('Extract the ID of the active record: [{"id":"K4","active":false},{"id":"M9","active":true}].', "M9"),
+    ):
+        yield question + " Reply with just the value, no quotes, formatting or explanation.", value
+
+
+def exact_answer(reply, expected):
+    return reply["finish"] == "stop" and not reply["tools"] and reply["text"].strip() == expected
+
+
 def exact_json(reply, expected):
     try:
         actual = json.loads(reply["text"])

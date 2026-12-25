@@ -43,6 +43,15 @@ class StreamTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "failed to decode"):
             self.stream({"error": {"message": "failed to decode"}}, "[DONE]")
 
+    def test_reasoning_is_not_visible_answer_text(self):
+        thinking = {"choices": [{"delta": {"reasoning_content": "thinking"}}]}
+        padding = {"choices": [{"delta": {"content": " "}}]}
+        answer = {"choices": [{"delta": {"content": "42"}}]}
+        result = self.stream(thinking, padding, answer, "[DONE]")
+        self.assertEqual(result["ttft"], 1)
+        self.assertEqual(result["first_text_s"], 3)
+        self.assertIsNone(self.stream(thinking, padding, "[DONE]")["first_text_s"])
+
     def test_buffered_completion_and_separate_usage(self):
         timings = {"predicted_n": 12, "predicted_ms": 500}
         stats = {"decode_tok_s": 24}

@@ -1,10 +1,19 @@
 import json
 import unittest
 
-from bench.metrics import exact_json, native_rates, structured_cases, summarize_rates
+from bench.metrics import answer_cases, exact_answer, exact_json, native_rates, structured_cases, summarize_rates
 
 
 class GenerationMetrics(unittest.TestCase):
+    def test_short_answers_require_a_complete_clean_response(self):
+        cases = list(answer_cases())
+        self.assertEqual(len(set(q for q, _ in cases)), 6)
+        for _, value in cases:
+            reply = dict(finish="stop", tools=[], text=value + "\n")
+            self.assertTrue(exact_answer(reply, value))
+            for edit in (dict(finish="length"), dict(tools=["read"]), dict(text="Answer: " + value)):
+                self.assertFalse(exact_answer({**reply, **edit}, value))
+
     def setUp(self):
         self.replies = [{"usage": {"completion_tokens": n}} for n in (3, 56, 56)]
 

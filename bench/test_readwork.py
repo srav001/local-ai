@@ -2,12 +2,25 @@
 
 from pathlib import Path
 import unittest
+from coding import final_text
 from bench.readcases import CASES
 from bench.lookup_cases import CASES as LOOKUPS
 from bench.readwork import matches, lookup_matches
 
 
 class ReadTests(unittest.TestCase):
+    def test_grade_complete_final_message_only(self):
+        def text(mid, value):
+            return dict(type="text", part=dict(messageID=mid, text=value))
+
+        events = [text("first", "Reading the file."), text("last", "4"), text("last", "2")]
+        turns = [dict(messageID="first", reason="tool-calls"), dict(messageID="last", reason="stop")]
+        self.assertEqual(final_text(events, turns), "42")
+        self.assertFalse(matches(final_text(events + [text("last", " is the value")], turns), "42"))
+        self.assertEqual(final_text(events[:1], turns), "")
+        self.assertEqual(final_text(events, turns[:1]), "")
+        self.assertEqual(final_text(events, []), "")
+
     def test_lookup(self):
         self.assertTrue(lookup_matches("**PREVIEW-64**.", "preview-64"))
         self.assertFalse(lookup_matches("Preview 64", "preview-64"))

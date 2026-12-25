@@ -95,6 +95,15 @@ def fixture(
     return work, env
 
 
+def final_text(events, turns):
+    """Score only the last reply, not narration from earlier tool turns."""
+    message = turns[-1].get("messageID") if turns and turns[-1]["reason"] == "stop" else None
+    if not message:
+        return ""
+    return "".join(e["part"]["text"] for e in events
+                   if e["type"] == "text" and e["part"].get("messageID") == message)
+
+
 def run_case(work, env, prompt, path, name, guard):
     start = time.monotonic()
     with (
@@ -142,7 +151,7 @@ def run_case(work, env, prompt, path, name, guard):
         finished=finished,
         tokens=[t.get("tokens") for t in turns],
     )
-    return result, calls, "".join(e["part"]["text"] for e in events if e["type"] == "text")
+    return result, calls, final_text(events, turns)
 
 
 def evaluate(

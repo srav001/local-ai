@@ -21,7 +21,7 @@ import urllib.request
 from urllib.parse import urlsplit
 
 from measure import Measure, _sample, check_memory
-from metrics import exact_json, structured_cases, summarize_rates
+from metrics import answer_cases, exact_answer, exact_json, structured_cases, summarize_rates
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNS = ROOT / ".local/bench"
@@ -66,7 +66,7 @@ def request(model, messages, limit, tools=None, url=URL, guard=None, timeout=180
         monitor = threading.Thread(target=watchdog)
         monitor.start()
     answer, reasoning, calls, usage, finish = "", "", {}, {}, None
-    start, first = clock(), None
+    start, first, visible = clock(), None, None
     chunks = 0
     engine_stats, timings = {}, {}
     try:
@@ -106,6 +106,8 @@ def request(model, messages, limit, tools=None, url=URL, guard=None, timeout=180
                             c[k] += tool.get("function", {}).get(k) or ""
                     if first is None and (answer or reasoning or calls):
                         first = clock()
+                    if visible is None and answer.strip():
+                        visible = clock()
             else:
                 raise RuntimeError("Incomplete stream: missing [DONE]")
     finally:
@@ -126,6 +128,7 @@ def request(model, messages, limit, tools=None, url=URL, guard=None, timeout=180
         stop=stop,
         wall=stop - start,
         ttft=first - start if first else None,
+        first_text_s=visible - start if visible is not None else None,
         tps=rate,
         delivered_tps=count / (stop - start) if count else None,
         text_chunks=chunks,
@@ -222,15 +225,16 @@ def run(args):
         },
     )
     panel = PANEL
-    if args.mode == "structured":
-        panel, expected = zip(*structured_cases())
+    if args.mode in ("structured", "answers"):
+        cases, grade = (structured_cases, exact_json) if args.mode == "structured" else (answer_cases, exact_answer)
+        panel, expected = zip(*cases())
     if args.prefix_words:
         panel = [
             "Reference notes (ignore unless relevant): "
             + document(args.prefix_words, 901 + i)[0].split("\n", 1)[1].rsplit("\n", 1)[0]
             + "\n\nTask: "
             + prompt
-            for i, prompt in enumerate(PANEL)
+            for i, prompt in enumerate(panel)
         ]
     config["panel_sha256"] = hashlib.sha256(json.dumps(panel).encode()).hexdigest()
     if args.mode in ("code", "read", "lookup"):
@@ -366,11 +370,11 @@ def run(args):
                 if args.mode == "panel":
                     for text in panel:
                         ask([user(text)], args.tokens)
-                if args.mode == "structured":
+                if args.mode in ("structured", "answers"):
                     for text, target in zip(panel, expected):
                         reply = ask([user(text)], args.tokens)
-                        reply["found"] = exact_json(reply, target)
-                    print("Exact JSON:", sum(q.get("found", False) for q in result["requests"]), "/", len(panel))
+                        reply["found"] = grade(reply, target)
+                    print("Exact:", sum(q.get("found", False) for q in result["requests"]), "/", len(panel))
                 if args.mode in ("code", "read", "lookup"):
                     if args.mode != "code":
                         from readwork import evaluate
@@ -484,7 +488,7 @@ if __name__ == "__main__":
         help="Use the pinned engine from models.yaml",
     )
     parser.add_argument(
-        "--mode", choices=["smoke", "panel", "structured", "context", "code", "read", "lookup"], default="smoke"
+        "--mode", choices=["smoke", "panel", "structured", "answers", "context", "code", "read", "lookup"], default="smoke"
     )
     parser.add_argument("--tasks", type=int, nargs="+", choices=range(1, 21))
     parser.add_argument("--holdout", action="store_true")
