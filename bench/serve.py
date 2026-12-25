@@ -12,7 +12,7 @@ from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "bench"))
-from measure import _children, _sample, _servers, check_memory
+from measure import _children, _sample, _servers, check_memory, sensor_path
 
 ADDRESS = "127.0.0.1:18761"
 
@@ -57,7 +57,7 @@ def serve(desktop):
     http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     router = subprocess.Popen(
         [ROOT / ".local/tools/swap/llama-swap", "-config", "models.yaml", "-listen", ADDRESS],
-        cwd=ROOT, start_new_session=True,
+        cwd=ROOT, start_new_session=True, env={**os.environ, "LOCAL_AI_SENSOR": sensor_path()},
     )
     opener = None
     try:

@@ -159,6 +159,10 @@ def compare(runs, configs, adjacent=True):
         issues.append("controls do not have matching recorded launch configuration")
     if not configs[0].get("panel_sha256") or len({cfg.get("panel_sha256") for cfg in configs}) != 1:
         issues.append("different or unrecorded panel prompts")
+    if any(cfg.get("request_body") != configs[0].get("request_body") for cfg in configs):
+        issues.append("different request settings")
+    if len({cfg.get("warmup_limit", 96) for cfg in configs}) != 1:
+        issues.append("different warmup limits")
     if not positive(configs[0].get("tokens")) or len({cfg.get("tokens") for cfg in configs}) != 1:
         issues.append("token cap differs or missing")
     profiles = [r.get("resource", {}).get("power_profile_start") for r in runs]

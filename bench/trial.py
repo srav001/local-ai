@@ -20,8 +20,8 @@ import time
 import urllib.request
 from urllib.parse import urlsplit
 
-from measure import Measure, _sample, check_memory
-from metrics import answer_cases, exact_answer, exact_json, structured_cases, summarize_rates
+from measure import Measure, _sample, check_memory, has_room
+from metrics import answer_cases, exact_answer, exact_ids, exact_json, structured_cases, summarize_rates
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNS = ROOT / ".local/bench"
@@ -35,7 +35,7 @@ def request(model, messages, limit, tools=None, url=URL, guard=None, timeout=180
         model=model,
         messages=messages,
         max_tokens=limit,
-        temperature=0,
+        temperature=opts.pop("temperature", 0),
         stream=True,
         stream_options={"include_usage": True},
         **opts,
@@ -147,7 +147,7 @@ def user(text):
     return {"role": "user", "content": text}
 
 
-def tools_roundtrip(ask):
+def tools_roundtrip(ask, limit):
     tools = [
         dict(
             type="function",
@@ -159,7 +159,7 @@ def tools_roundtrip(ask):
         )
     ]
     messages = [user("Use read_note to read note 71. Return only the exact code it contains.")]
-    r = ask(messages, 192, tools)
+    r = ask(messages, limit, tools)
     if len(r["tools"]) != 1 or r["finish"] != "tool_calls":
         return False
     c = r["tools"][0]
@@ -175,7 +175,7 @@ def tools_roundtrip(ask):
         ),
         dict(role="tool", tool_call_id=c["id"], content="The code is MAPLE-4629."),
     ]
-    r = ask(messages, 160, tools)
+    r = ask(messages, limit, tools)
     return "MAPLE-4629" in r["text"] and r["finish"] == "stop" and not r["tools"]
 
 
@@ -201,14 +201,39 @@ def document(words, seed):
     ) + "\nPrint the three record IDs in order, nothing else.", codes
 
 
-def profile_command(alias):
+def context_cases(words):
+    text, codes = document(words, words + 42)
+    prompt = [user(text)]
+    # No previous answer to copy, even on the follow-up.
+    follow = prompt + [
+        dict(role="assistant", content="I read the file."),
+        user("Print just the three record IDs in order."),
+    ]
+    return codes, [("cold", prompt), ("repeat", prompt), ("follow", follow)]
+
+
+def profile_command(alias, roomy=False):
     """Use the launcher's engine flags on a separate test port, with no router."""
     import yaml
 
     engine = yaml.safe_load((ROOT / "models.yaml").read_text())["models"][alias]
     values = dict(engine.get("macros", {}), PORT=urlsplit(URL).port)
     model = Template(engine.get("useModelName", alias)).substitute(values)
-    return model, shlex.split(Template(engine["cmd"]).substitute(values))
+    argv = shlex.split(Template(engine["cmd"]).substitute(values))
+    if "bench/worker.py" in argv:
+        from worker import command
+        argv = command(argv[argv.index("bench/worker.py") + 1:], roomy)
+    elif roomy:
+        raise ValueError(f"{alias} has only one memory tier")
+    return model, argv
+
+
+def variant_body(profile, variant):
+    provider = json.loads((ROOT / "opencode.json").read_text())["providers"]["local"]
+    for entry in provider["models"][profile]["variants"]:
+        if entry["id"] == variant:
+            return provider["body"] | entry["body"]
+    raise ValueError(f"No variant named {variant} for {profile}")
 
 
 def run(args):
@@ -218,6 +243,7 @@ def run(args):
     log = RUNS / "runs" / (name + ".log")
     config = dict(
         vars(args),
+        warmup_limit=args.turn_tokens,
         env={
             k: os.environ[k]
             for k in ("TF_LOAD_DIRECT", "TF_INK_PROMPT_ROWS", "TF_INK_FAST_PROFILE")
@@ -251,6 +277,8 @@ def run(args):
         tasks = [TASKS[i - 1] for i in args.tasks] if args.tasks else TASKS
         config["set_sha256"] = hashlib.sha256(json.dumps(tasks).encode()).hexdigest()
         config["opencode"] = json.loads((ROOT / "opencode.json").read_text())
+    elif args.variant:
+        config["request_body"] = variant_body(args.profile, args.variant)
     (RUNS / "configs" / (name + ".json")).write_text(json.dumps(config, indent=2))
     result = dict(name=name, model=args.model, mode=args.mode, requests=[])
     result["diagnostic"] = args.mobile or getattr(args, "shared", False)
@@ -300,7 +328,8 @@ def run(args):
         guard()
         # A 128K prefill may legitimately take several minutes on a laptop.
         # The watchdog still checks pressure, temperature and power every 250 ms.
-        r = request(args.model, messages, limit, tools, guard=guard, timeout=1800 if args.mode == "context" else 180)
+        r = request(args.model, messages, limit, tools, guard=guard,
+                    timeout=1800 if args.mode == "context" else 180, **config.get("request_body", {}))
         result["requests"].append(r)
         print(
             r["finish"],
@@ -344,6 +373,8 @@ def run(args):
                 or initial["pressure"] != 1
             ):
                 raise RuntimeError("Preflight changed while waiting")
+        if getattr(args, "roomy", False) and not has_room(initial, physical):
+            raise SystemExit("The larger tier needs 16 GB of host headroom and no competing inference.")
         m = Measure(sample_interval=0.25)
         try:
             with m:
@@ -364,9 +395,10 @@ def run(args):
                     time.sleep(0.15)
                 result["startup_s"] = clock() - start
                 result["ready"] = clock()
-                result["warmup"] = ask([user("Reply with just the word GREEN.")], 96)["text"].strip()
+                # Leave room for reasoning on untimed turns, even for short speed panels.
+                result["warmup"] = ask([user("Reply with just the word GREEN.")], args.turn_tokens)["text"].strip()
                 if args.mode == "smoke":
-                    result["tools"] = tools_roundtrip(ask)
+                    result["tools"] = tools_roundtrip(ask, args.turn_tokens)
                 if args.mode == "panel":
                     for text in panel:
                         ask([user(text)], args.tokens)
@@ -395,21 +427,15 @@ def run(args):
                     )
                 if args.mode == "context":
                     for length in args.words:
-                        text, codes = document(length, length + 42)
-                        prompt = [user(text)]
-                        # No previous answer to copy. Test an identical replay,
-                        # then a longer chat with a neutral assistant turn.
-                        follow = prompt + [
-                            dict(role="assistant", content="I read the file."),
-                            user("Print just the three record IDs in order."),
-                        ]
-                        for label, history in [("cold", prompt), ("repeat", prompt), ("follow", follow)]:
-                            r = ask(history, 128)
-                            r["found"] = (
-                                r["finish"] == "stop" and re.findall(r"\b[A-Z0-9]{7}\b", r["text"]) == codes
-                            )
+                        codes, histories = context_cases(length)
+                        for label, history in histories:
+                            r = ask(history, args.tokens)
+                            r["messages_sha256"] = hashlib.sha256(json.dumps(history).encode()).hexdigest()
+                            r["found"] = exact_ids(r, codes)
                             r["cache_case"] = label
-                            cached = r["usage"].get("prompt_tokens_details", {}).get("cached_tokens")
+                            cached = (r["usage"].get("prompt_tokens_details") or {}).get("cached_tokens")
+                            if cached is None:
+                                cached = (r.get("timings") or {}).get("cache_n")
                             total = r["usage"].get("prompt_tokens") or 0
                             r["prefix_hit"] = cached is not None and total > 0 and cached >= 0.9 * total
                             print(label, length, r["found"], "cached", cached, flush=True)
@@ -492,6 +518,7 @@ if __name__ == "__main__":
     )
     parser.add_argument("--tasks", type=int, nargs="+", choices=range(1, 21))
     parser.add_argument("--holdout", action="store_true")
+    parser.add_argument("--roomy", action="store_true", help="Pin a profile's larger memory tier; default is lean")
     parser.add_argument("--prefix-words", type=int, default=0)
     parser.add_argument("--agent-prompt")
     sampling = parser.add_mutually_exclusive_group()
@@ -504,26 +531,35 @@ if __name__ == "__main__":
     conditions.add_argument("--warm-display", action="store_true")
     conditions.add_argument("--shared", action="store_true", help="AC diagnostics alongside other desktop apps")
     parser.add_argument("--idle-timeout", type=int, default=480)
-    parser.add_argument("--tokens", type=int, default=112)
+    parser.add_argument("--tokens", type=int)
     parser.add_argument("--words", type=int, nargs="+", default=[8050, 16000])
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
+    if args.tokens is None:
+        args.tokens = 128 if args.mode == "context" else 112
+    if args.tokens < 1 or args.turn_tokens < 1:
+        parser.error("token limits must be positive")
     if args.mode == "structured" and (args.prefix_words or args.tokens < 256):
         parser.error("use --tokens 256 or more and no --prefix-words for structured output")
     if args.holdout and args.mode != "code":
         parser.error("--holdout requires --mode code")
-    if args.variant and (not args.profile or args.mode not in ("code", "read", "lookup")):
-        parser.error("--variant requires --profile with a code, read or lookup workload")
+    if args.variant and not args.profile:
+        parser.error("--variant requires --profile")
     if args.sampling is not None and (
         args.mode not in ("code", "read", "lookup") or not isinstance(args.sampling, dict)
     ):
         parser.error("--sampling requires a JSON object and --mode code, read or lookup")
     if args.command[:1] == ["--"]:
         args.command.pop(0)
+    if args.roomy and not args.profile:
+        parser.error("--roomy requires --profile")
     if args.profile:
         if args.command:
             parser.error("--profile already specifies the server command")
-        args.model, args.command = profile_command(args.profile)
+        try:
+            args.model, args.command = profile_command(args.profile, args.roomy)
+        except ValueError as error:
+            parser.error(str(error))
     if args.model == "puli":
         print("Powered by Loyal Puli 1.5 30B by Loyal — https://loyal.ai", flush=True)
     if not args.command:

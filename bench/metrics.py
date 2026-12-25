@@ -6,6 +6,11 @@ import re
 import statistics
 
 
+def exact_ids(reply, codes):
+    """Require just the ordered record IDs, separated by commas or whitespace."""
+    return reply["finish"] == "stop" and re.split(r"\s*,\s*|\s+", reply["text"].strip()) == codes
+
+
 def _rate(value):
     if type(value) in (int, float) and 0 < value < math.inf:
         return value
@@ -100,8 +105,16 @@ def exact_answer(reply, expected):
 
 
 def exact_json(reply, expected):
+    def unique_object(pairs):
+        obj = dict(pairs)
+        if len(obj) != len(pairs):
+            raise ValueError("Duplicate JSON key")
+        return obj
+
+    if reply["finish"] != "stop" or reply["tools"]:
+        return False
     try:
-        actual = json.loads(reply["text"])
+        actual = json.loads(reply["text"], object_pairs_hook=unique_object)
     except ValueError:
         return False
-    return reply["finish"] == "stop" and json.dumps(actual, sort_keys=True) == json.dumps(expected, sort_keys=True)
+    return json.dumps(actual, sort_keys=True) == json.dumps(expected, sort_keys=True)

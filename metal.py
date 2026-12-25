@@ -92,6 +92,8 @@ def splash(name, port, context, memory):
     tools = LOCAL / "tools/splash-1.9.1-arm64-macos26"
     qwen = name.startswith("qwen4")
     family = "Qwen4-35B-A3B" if qwen else "Inkling-2-Mini"
+    # Explicit Fast and Think requests override this server-side default.
+    inkling_budget = "256" if name in ("inkling-q4", "inkling-u3") else "32"
     os.environ["SPLASH_DATA_DIR"] = str(Path.home() / "data")
     python = tools / "python/bin/python3"
     os.execv(python, [
@@ -102,7 +104,7 @@ def splash(name, port, context, memory):
         "--draft-model", LOCAL / "models" / f"{family}-DFlash2",
         "--max-context", str(context), "--max-memory", f"{memory}G", "--max-concurrent-requests", "1",
         "--max-cache-disk", "0", "--max-request-size", "2M", "--sampling-default", "temperature=0",
-        "--default-reasoning-effort", "none", "--thinking-token-budget", "0" if qwen else "32",
+        "--default-reasoning-effort", "none", "--thinking-token-budget", "0" if qwen else inkling_budget,
     ])
 
 

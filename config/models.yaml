@@ -39,7 +39,7 @@ models:
   puli:
     ttl: 60
     cmd: >-
-      .local/mlx-runtime/bin/python -I -B puli/server.py --port ${PORT} --context 16384
+      .local/mlx-runtime/bin/python -I -B puli/server.py --m5-prefill --port ${PORT} --context 16384
     proxy: http://127.0.0.1:${PORT}
     checkEndpoint: /health
   glimmer-3bit:
@@ -68,7 +68,9 @@ models:
   inkling-u3:
     ttl: 60
     cmd: >-
-      .local/mlx-runtime/bin/python -I -B metal.py inkling-u3 --port ${PORT} --context 16384 --memory 9
+      .local/mlx-runtime/bin/python -I -B bench/worker.py
+      .local/mlx-runtime/bin/python -I -B metal.py inkling-u3 --port ${PORT} --context 16384
+      --lean --memory 9 --roomy --memory 12
     proxy: http://127.0.0.1:${PORT}
     checkEndpoint: /ready
   inkling-u2:
@@ -80,18 +82,24 @@ models:
   inkling-q4:
     ttl: 60
     cmd: >-
-      .local/mlx-runtime/bin/python -I -B metal.py inkling-q4 --port ${PORT} --context 16384 --memory 8
+      .local/mlx-runtime/bin/python -I -B bench/worker.py
+      .local/mlx-runtime/bin/python -I -B metal.py inkling-q4 --port ${PORT} --context 16384
+      --lean --memory 8 --roomy --memory 12
     proxy: http://127.0.0.1:${PORT}
     checkEndpoint: /ready
   qwen4-iq2:
     ttl: 60
     cmd: >-
-      .local/mlx-runtime/bin/python -I -B metal.py qwen4-iq2 --port ${PORT} --context 32768 --memory 7
+      .local/mlx-runtime/bin/python -I -B bench/worker.py
+      .local/mlx-runtime/bin/python -I -B metal.py qwen4-iq2 --port ${PORT} --context 32768
+      --lean --memory 7 --roomy --memory 12
     proxy: http://127.0.0.1:${PORT}
     checkEndpoint: /ready
   qwen4:
     ttl: 60
     cmd: >-
-      .local/mlx-runtime/bin/python -I -B metal.py qwen4 --port ${PORT} --context 32768 --memory 8
+      .local/mlx-runtime/bin/python -I -B bench/worker.py
+      .local/mlx-runtime/bin/python -I -B metal.py qwen4 --port ${PORT} --context 32768
+      --lean --memory 8 --roomy --memory 12
     proxy: http://127.0.0.1:${PORT}
     checkEndpoint: /ready

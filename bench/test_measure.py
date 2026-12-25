@@ -2,6 +2,7 @@
 
 import math
 import plistlib
+import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -111,6 +112,12 @@ class EnergyTests(unittest.TestCase):
         sensor.return_value.sample_host.side_effect = lambda _: 5
         with self.assertRaises(RuntimeError):
             _sample(None)
+
+    @patch("bench.measure._servers", return_value={10, 11})
+    @patch("bench.measure.subprocess.run", side_effect=subprocess.TimeoutExpired("ps", 0.15))
+    def test_stalled_cpu_check_is_not_an_idle_sample(self, ps, servers):
+        self.assertTrue(_competing(10))
+        self.assertLess(ps.call_args.kwargs["timeout"], 0.25)
 
     @patch("bench.measure._servers", return_value={10, 11, 33})
     @patch("bench.measure.subprocess.run")

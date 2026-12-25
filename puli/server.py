@@ -452,6 +452,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8002)
     parser.add_argument("--context", type=int, default=16384)
+    parser.add_argument("--m5-prefill", action="store_true", help="Use packed short-prompt kernels on the base M5")
     args = parser.parse_args()
     if not 1 <= args.port <= 65535 or args.context < 1:
         parser.error("port must be 1–65535 and context must be positive")
@@ -465,7 +466,8 @@ def main():
     model_dir = ROOT / ".local/models/Loyal-Puli-1.5-30B"
     print(CREDIT + " — https://loyal.ai", flush=True)
     tokenizer = AutoTokenizer.from_pretrained(model_dir, local_files_only=True)
-    engine = Engine(tokenizer, load(model_dir), generate, args.context)
+    model = load(model_dir, m5_prefill=args.m5_prefill)
+    engine = Engine(tokenizer, model, generate, args.context)
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         server.engine = engine
         print(f"Ready: http://127.0.0.1:{args.port}/v1 (context {engine.context})", flush=True)

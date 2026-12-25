@@ -86,6 +86,13 @@ class CompareTests(unittest.TestCase):
         self.assertEqual(result["ratios"]["tps"][0], (1.25, 1.25, 1.25))
         self.assertEqual(result["exact"]["A1/A0"], 6)
 
+    def test_different_generation_settings(self):
+        runs, configs = fixture()
+        configs[1]["request_body"] = {"thinking_token_budget": 128}
+        self.assertIn("different request settings", compare(runs, configs)["issues"])
+        configs[2]["warmup_limit"] = 2048
+        self.assertIn("different warmup limits", compare(runs, configs)["issues"])
+
     def test_ci_crossing_no_improvement(self):
         runs, cfg = fixture()
         for p, t in zip(runs[1]["requests"][1:], (15, 15, 21, 21, 25, 25)):

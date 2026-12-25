@@ -1,10 +1,19 @@
 import json
 import unittest
 
-from bench.metrics import answer_cases, exact_answer, exact_json, native_rates, structured_cases, summarize_rates
+from bench.metrics import answer_cases, exact_answer, exact_ids, exact_json, native_rates, structured_cases, summarize_rates
 
 
 class GenerationMetrics(unittest.TestCase):
+    def test_record_ids_require_an_exact_ordered_answer(self):
+        codes = ["B5C53UX", "2MWBEH3", "RNFC4X8"]
+        answer = " ".join(codes)
+        for sep in (",", " , ", "\n", " "):
+            self.assertTrue(exact_ids(dict(text=sep.join(codes), finish="stop"), codes))
+        for wrong in ("IDs: " + answer, answer + " EXTRA", answer + ",", " ".join(reversed(codes))):
+            self.assertFalse(exact_ids(dict(text=wrong, finish="stop"), codes))
+        self.assertFalse(exact_ids(dict(text=answer, finish="length"), codes))
+
     def test_short_answers_require_a_complete_clean_response(self):
         cases = list(answer_cases())
         self.assertEqual(len(set(q for q, _ in cases)), 6)
@@ -60,9 +69,12 @@ class GenerationMetrics(unittest.TestCase):
         cases = list(structured_cases())
         self.assertEqual(len(cases), 6)
         for _, expected in cases:
-            reply = {"finish": "stop", "text": json.dumps(expected, indent=2)}
+            reply = {"finish": "stop", "tools": [], "text": json.dumps(expected, indent=2)}
             self.assertTrue(exact_json(reply, expected))
             self.assertFalse(exact_json(dict(reply, finish="length"), expected))
+            self.assertFalse(exact_json(dict(reply, tools=["read"]), expected))
+            duplicate = reply["text"].replace('"id": 1,', '"id": 0, "id": 1,', 1)
+            self.assertFalse(exact_json(dict(reply, text=duplicate), expected))
             self.assertFalse(exact_json(dict(reply, text="[]"), expected))
             self.assertFalse(exact_json(dict(reply, text="not JSON"), expected))
             self.assertFalse(exact_json(dict(reply, text=json.dumps(expected[::-1])), expected))

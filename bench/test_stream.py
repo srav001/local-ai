@@ -8,7 +8,17 @@ import trial
 
 
 class StreamTests(unittest.TestCase):
-    def stream(self, *events):
+    def test_context_replays_do_not_supply_the_answer(self):
+        codes, cases = trial.context_cases(512)
+        self.assertEqual(trial.context_cases(512), (codes, cases))
+        cold, repeat, follow = (messages for _, messages in cases)
+        self.assertEqual(cold, repeat)
+        self.assertEqual(cold, follow[:1])
+        for code in codes:
+            self.assertEqual(cold[0]["content"].count(code), 1)
+            self.assertNotIn(code, str(follow[1:]))
+
+    def stream(self, *events, **options):
         now = 10
 
         def lines():
@@ -33,7 +43,17 @@ class StreamTests(unittest.TestCase):
             response.getheader.return_value = None
             response.__iter__.return_value = lines()
             response.__exit__.side_effect = conn.close.side_effect = cleanup
-            return trial.request("test", [], 32)
+            result = trial.request("test", [], 32, **options)
+            self.body = json.loads(conn.request.call_args.args[2])
+            return result
+
+    def test_configured_sampling_and_default_temperature(self):
+        self.stream("[DONE]")
+        self.assertEqual(self.body["temperature"], 0)
+        self.stream("[DONE]", temperature=1, reasoning_effort="medium", thinking_token_budget=1024)
+        self.assertEqual(self.body["temperature"], 1)
+        self.assertEqual(self.body["reasoning_effort"], "medium")
+        self.assertEqual(self.body["thinking_token_budget"], 1024)
 
     def test_finished_choice_without_done_is_incomplete(self):
         with self.assertRaisesRegex(RuntimeError, "missing .*DONE"):

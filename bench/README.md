@@ -2,6 +2,10 @@
 
 These local benchmarks are opt-in. The playground launcher also uses `serve.py` and the memory counters, but never launches a benchmark. First [install the profiles](../README.md#install-only-what-you-want) you intend to test.
 
+To check Puli's packed Metal math without loading weights, stop active inference and run
+`LOCAL_AI_TEST_METAL=1 .local/mlx-runtime/bin/python -IB -m unittest discover -s puli -k test_packed_matches_dense`.
+This opt-in test compares every output bit with a dense MLX multiplication at each tile boundary. It skips unsupported chips or MLX versions.
+
 1. Stop the playground router. Connect power, let the Mac cool and close competing inference jobs. Use Python 3.12+, `macmon` and Apple's Command Line Tools. Both live trials and the launcher compile a small counter reader in a temporary directory.
 2. Run `.local/mlx-runtime/bin/python -B -m unittest discover -s bench` to check the metrics, grader fixtures and data-only shell. This does not load a model.
 3. Run a diagnostic with the pinned engine flags. Choose an API ID from the [model table](../README.md) and change the name on each run. These are single-model runs, not simultaneous benchmarks.
@@ -17,10 +21,16 @@ These local benchmarks are opt-in. The playground launcher also uses `serve.py` 
 
 These run the engine directly on `127.0.0.1:18431` without the router. The Puli profile is **Powered by Loyal Puli 1.5 30B by [Loyal](https://loyal.ai)**. Run `.local/mlx-runtime/bin/python -I -B -m unittest discover -s puli` to test the adapter and prompt cache with the local tokenizer and no model weights. For a custom engine, see `python3 bench/trial.py --help`; use the exact model ID and put the full localhost server command after `--`. Do not put credentials in command arguments.
 
+For profiles with two memory tiers, these tests pin the smaller worker. Add `--roomy` to test the larger one; it requires normal memory pressure, 16 GB of headroom and no competing inference. The trial records the actual engine command, not the automatic launcher.
+
+Use `--variant fast` or `--variant think` with `--profile` to send the corresponding OpenCode settings. Direct tests send the variant's request options but not the desktop prompt or tool list. Without a variant, direct tests use the engine's defaults with greedy sampling. Compare only like settings.
+
+Warm-up and smoke requests use `--turn-tokens` (2,048 by default) so reasoning doesn't consume a short answer's entire allowance. For measured requests `--tokens` includes reasoning. Short speed panels can end before any visible text. To test retrieval near the context limit, use `--variant fast` with the default 128 output tokens. For longer reasoning, increase `--tokens` and reduce `--words` to leave room for the reply.
+
 ## What counts
 
 - **smoke:** text generation and a synthetic tool call with a return value.
-- **context:** retrieve three random IDs from a short and a near-full prompt. Test cold, exact repeat, and a follow-up without the answer in the conversation. Set `--words` for the target window; verify actual prompt tokens and cache hits, not word counts.
+- **context:** retrieve three random IDs in order, separated only by commas or whitespace. Test a fresh document, exact repeat and a follow-up without the answer in the conversation. Set `--words` for the target window; verify actual prompt tokens and cache hits, not word counts.
 - **code:** run independent OpenCode sessions on 20 Python repairs, or a separate set of 10 with `--holdout`. The model must read and write one file. The test shell accepts only a quoted, single-file heredoc; it never runs a generated command. A sandboxed grader checks the resulting source. “Correct” means tests passed after a change. “Clean” also requires the exact Read → Bash workflow, no tool errors and a normal stop. Wall time includes CLI startup and tool turns, not grading. This is not a benchmark of arbitrary shell commands.
 - **read:** trace a result through two or three files in each of eight small examples. Score the final OpenCode message, not progress notes before a tool call. The exact answer may have backticks or spaces around list separators, but no extra prose. A clean result also requires reading every file, no shell call, no errors, and a normal stop. The CLI cannot approve Bash in this test. Neither the files nor the generated answers are executed.
 - **lookup:** six everyday questions with a short factual answer, half requiring a second file. The user does not specify a tool. The same clean-read requirements apply. Scoring ignores case and simple surrounding punctuation.
@@ -29,7 +39,7 @@ These run the engine directly on `127.0.0.1:18431` without the router. The Puli 
 - **answers:** six short questions with exact answers. Try `--mode answers --tokens 384 --shared`. Record seconds to the first nonblank answer text (`first_text_s`, excludes internal reasoning as a first response), full time to completion, and the number of exact answers. Do not rank these by decode rate.
 - **structured:** six predictable JSON tasks. Each must stop naturally and return all 12 rows with exactly the requested values in order. This measures formatting and generation speed, not general reasoning or a vendor's benchmark. The ledger reports `median_decode_tps` only when the engine provides matching native timings after warmup; it does not fall back to counting streamed chunks. Puli records time from the first raw token to the last in benchmark mode only.
 
-The CLI fixtures use the CLI bundled inside OpenCode Desktop. They preserve the project's step limit and default to 2,048 output tokens per turn. Only the repair fixture pre-approves the data-only test shell. Use `--variant think` or `--variant fast` with a profile and a `code`, `read` or `lookup` workload to test the matching Desktop setting. Think uses sampling except on Puli, where it increases reasoning strength while keeping greedy decoding.
+The `code`, `read` and `lookup` fixtures use the CLI bundled inside OpenCode Desktop. They preserve the project's step limit and default to 2,048 output tokens per turn. Only the repair fixture pre-approves the data-only test shell. Think uses sampling except on Puli, where it increases reasoning strength while keeping greedy decoding.
 
 The default requires an idle GPU on AC power. `--display` uses a separate screen-on idle envelope; `--warm-display` additionally requires a constant fair thermal state. Don't pool these cohorts. `--shared` is an AC-only diagnostic for a Mac with other open apps; it checks CPU and GPU activity, allows nominal or fair temperatures, and stops at serious thermal pressure. It cannot qualify a speedup. Discard mixed-temperature runs from speed comparisons. `--mobile` permits preliminary checks at different temperatures or on battery, never a qualifying comparison.
 

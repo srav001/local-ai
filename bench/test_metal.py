@@ -60,7 +60,12 @@ class MetalTests(unittest.TestCase):
                 args = launch.call_args.args[1]
                 for flag in ("--offline", "--no-webui", "--language-only"):
                     self.assertIn(flag, args)
+                fast = 0 if alias.startswith("qwen4") else 32
+                default = 256 if alias in ("inkling-q4", "inkling-u3") else fast
+                budgets = {v["id"]: v["body"]["thinking_token_budget"] for v in models[alias]["variants"]}
+                self.assertEqual(budgets, {"fast": fast, "think": 1024})
                 for flag, expected in (
+                    ("--thinking-token-budget", str(default)),
                     ("--port", "19001"), ("--max-cache-disk", "0"), ("--max-concurrent-requests", "1"),
                     ("--max-memory", "11G"), ("--max-context", str(context)), ("--served-model-name", alias),
                 ):

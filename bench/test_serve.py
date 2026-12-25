@@ -28,6 +28,7 @@ class ServeTests(unittest.TestCase):
         mock("os.sysconf").side_effect = [100, 4096]
         mock("time.sleep").side_effect = self.stop
         self.children = mock("_children")
+        mock("sensor_path").return_value = "/private/launcher/sensor.dylib"
         self.sample = mock("_sample")
         self.guard = mock("check_memory")
 
@@ -46,6 +47,7 @@ class ServeTests(unittest.TestCase):
     def test_idle_stop(self):
         self.children.return_value = 0
         serve.serve(False)
+        self.assertEqual(self.spawn.call_args.kwargs["env"]["LOCAL_AI_SENSOR"], "/private/launcher/sensor.dylib")
         self.assertEqual(self.sample.call_args_list, [call(None, competition=False)])
         self.guard.assert_called_once_with(self.sample.return_value, self.sample.return_value, 409600, benchmark=False)
         self.assert_drained()

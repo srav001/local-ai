@@ -36,11 +36,17 @@ For the smallest setup use `--model code`. Only an explicit `--all` selects all 
 | **Fallback · Light** · [Qwen3.5 4B](https://huggingface.co/mlx-community/Qwen3.5-4B-MLX-4bit) · 4-bit | MLX-LM | 32K | `code` |
 | **Fallback · Expert** · [MiniCPM5 15B](https://huggingface.co/bartowski/MiniCPM5-15B-A2.5B-GGUF) · Q3_K_M | llama.cpp · Metal | 16K | `expert` |
 
-**Default** uses the same settings as **Fast**. **Think** raises the reasoning level without loading another model. Even Fast can spend time reasoning on Inkling, Puli and Glimmer. If the Mac is busy, select **Light**. For coding, **Expert** is the other fallback. Switching is manual: errors never send your question to a different model.
+On Inkling Quality Q4 and Uncensored IQ3, **Default** allows up to 256 reasoning tokens, **Fast** 32 and **Think** 1,024. This changes how long the model can think, not the weights in memory. Other models use their Fast settings by default. Even Fast can spend time reasoning on Inkling, Puli and Glimmer.
+
+If the Mac is busy, select **Light**. For coding, **Expert** is the other fallback. Switching is manual: errors never send your question to a different model.
 
 Only one model loads at a time, on the first request. Light unloads after **5 minutes** idle, the others after **1 minute**. Stop the launcher before running another large local AI job. Replies can take longer after an unload, a model switch or a large paste.
 
+**Automatic memory choice:** On a fresh load, Inkling Quality, Inkling Uncensored and both Qwen4 profiles can use a 12 GiB Splash budget to keep more of the model in memory and read less from SSD. This requires the supervised launcher, at least 16 GB of available memory, normal memory pressure and no detected competing workload. Otherwise they keep their smaller 7–9 GiB budgets. This changes the cache, not the chosen weights. To force the smaller budgets, stop the launcher and run `LOCAL_AI_LEAN=1 ./Local\ AI.command`.
+
 **Memory:** The launcher checks the active worker roughly ten times a second. It requests a graceful shutdown at a 15 GB safety threshold, under macOS memory pressure or with less than 1 GB host headroom. This targets a 16 GB inference budget, not a hard OS limit. Process memory and changes in GPU and wired memory overlap, so the monitor takes the largest signal rather than adding them. If it stops, relaunch with **Light** or free memory first.
+
+**Puli on the base M5:** With the pinned MLX version and standard Metal settings, eligible prompts are processed directly from packed weights. This reduces the delay before generation, not the cost of every later token. Other devices, versions and unsupported shapes use the original calculation.
 
 All models use text. OpenCode reserves up to 2,048 tokens per reply and summarizes old messages to free space. Save exact requirements in a project file and ask the model to read it when details matter.
 
@@ -48,7 +54,7 @@ All models use text. OpenCode reserves up to 2,048 tokens per reply and summariz
 
 **Qwen4** is a model family. Its Q4 and IQ2 versions share an identical 11.52 GB file and the same 790 MB draft. The installer verifies shared weights before linking them. Qwen3.5 4B is a separate, smaller fallback. Disk size is not a memory guarantee: stop other heavy workloads if memory pressure rises.
 
-The default Inkling checkpoint is 8.67 GB. A small helper guesses groups of tokens that Inkling checks together. Neutrino-2 has its **own** 4.84 GB weights and a 138 MB draft; it is not an identical copy of Inkling. Neither helper is a separate chat model. The Uncensored profiles are different fine-tunes from the default; keep command approvals on.
+Inkling Quality (17.48 GB) and Uncensored (13.34 GB) share a 990 MB draft that proposes groups of tokens for the main model to check. The 8.67 GB IQ2 files are optional replacements. Neutrino-2 has its **own** 4.84 GB weights and 138 MB draft. Drafts are not extra chat models. Keep command approvals on, especially with Uncensored.
 
 ## Scope
 

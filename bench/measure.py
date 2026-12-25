@@ -7,6 +7,7 @@ system power estimated from macmon SMC samples, not GPU/process energy.
 A change of power source or configured power mode invalidates the energy estimate.
 """
 
+import atexit
 import ctypes as C
 from datetime import datetime
 import json
@@ -21,35 +22,37 @@ import subprocess
 import threading
 import time
 
+WORKER_LIMIT = 15_000_000_000
+HOST_RESERVE = 1_000_000_000
+
+
+# Only the adaptive worker receives a path from its supervising launcher.
+# The launcher and benchmarks always compile their own private copy.
+SENSOR_LIBRARY = None
+
+
+@cache
+def sensor_path():
+    if SENSOR_LIBRARY:
+        return SENSOR_LIBRARY
+    tmp = TemporaryDirectory()
+    atexit.register(tmp.cleanup)
+    library = Path(tmp.name) / "sensor.dylib"
+    subprocess.run([
+        "/usr/bin/xcrun", "clang", "-O2", "-fobjc-arc", "-dynamiclib",
+        "-framework", "IOKit", "-framework", "Foundation",
+        Path(__file__).with_name("sensor.m"), "-o", library,
+    ], check=True)
+    return str(library)
+
 
 @cache
 def _sensor():
-    # Build before the measurement interval. No polling processes run per
-    # sample when there are no other model servers.
-    with TemporaryDirectory() as tmp:
-        library = Path(tmp) / "sensor.dylib"
-        subprocess.run(
-            [
-                "/usr/bin/xcrun",
-                "clang",
-                "-O2",
-                "-fobjc-arc",
-                "-dynamiclib",
-                "-framework",
-                "IOKit",
-                "-framework",
-                "Foundation",
-                Path(__file__).with_name("sensor.m"),
-                "-o",
-                library,
-            ],
-            check=True,
-        )
-        lib = C.CDLL(str(library))
-        lib.sample_host.argtypes = [C.POINTER(C.c_int64)]
-        lib.inference_pids.argtypes = [C.POINTER(C.c_int), C.c_int, C.c_int]
-        lib.descends_from.argtypes = [C.c_int, C.c_int]
-        return lib
+    lib = C.CDLL(sensor_path())
+    lib.sample_host.argtypes = [C.POINTER(C.c_int64)]
+    lib.inference_pids.argtypes = [C.POINTER(C.c_int), C.c_int, C.c_int]
+    lib.descends_from.argtypes = [C.c_int, C.c_int]
+    return lib
 
 
 def _servers(session=0):
@@ -66,12 +69,15 @@ def _competing(pid):
     others = _servers() - {pid}
     if not others:
         return False
-    ps = subprocess.run(
-        ["/bin/ps", "-p", ",".join(map(str, others)), "-o", "ppid=,%cpu="],
-        capture_output=True,
-        text=True,
-        timeout=2,
-    )
+    # Do not block the 250 ms memory watchdog on a stalled process listing.
+    # Without a timely CPU sample neither a benchmark nor a larger cache is safe.
+    try:
+        ps = subprocess.run(
+            ["/bin/ps", "-p", ",".join(map(str, others)), "-o", "ppid=,%cpu="],
+            capture_output=True, text=True, timeout=0.15,
+        )
+    except subprocess.TimeoutExpired:
+        return True
     if ps.returncode and others.intersection(_servers()):
         raise RuntimeError("Failed to sample model server CPU")
     for line in ps.stdout.splitlines():
@@ -233,6 +239,12 @@ def _sample(pid, *, competition=True):
     )
 
 
+def has_room(sample, physical):
+    """Check the entire larger worker, not just its extra memory, before loading."""
+    return (sample["pressure"] == 1 and not sample["inference_busy"]
+            and physical - sample["system_used_bytes"] >= WORKER_LIMIT + HOST_RESERVE)
+
+
 def check_memory(base, sample, physical, *, benchmark=True):
     """Stop before 16 GB; overlapping Apple unified-memory counters are not additive."""
     # The launcher may run for hours alongside other apps. Their memory
@@ -245,9 +257,9 @@ def check_memory(base, sample, physical, *, benchmark=True):
         sample["process_resident_bytes"] or 0,
         *(sample[k] - base[k] for k in deltas),
     )
-    if sample["pressure"] != 1 or sample["system_used_bytes"] >= physical - 1_000_000_000:
+    if sample["pressure"] != 1 or sample["system_used_bytes"] >= physical - HOST_RESERVE:
         raise RuntimeError("Memory pressure or less than 1 GB host headroom")
-    if peak >= 15_000_000_000:
+    if peak >= WORKER_LIMIT:
         raise RuntimeError(f"15 GB inference safety threshold reached ({peak} bytes)")
     # Reading a page previously swapped out (e.g. another app regaining
     # focus) disqualifies an A/B comparison but isn't new memory pressure.

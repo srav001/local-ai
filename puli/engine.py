@@ -2,6 +2,7 @@
 
 import copy
 from importlib.util import module_from_spec, spec_from_file_location
+import os
 from os.path import commonprefix
 from pathlib import Path
 
@@ -10,7 +11,16 @@ import numpy as np
 from mlx_lm.models.cache import trim_prompt_cache
 
 
-def load(path):
+def supports_prefill():
+    return (
+        mx.__version__ == "0.33.0"
+        and mx.default_device().type == mx.gpu
+        and not any(key.startswith("MLX_METAL_") for key in os.environ)
+        and mx.device_info().get("architecture") == "applegpu_g17g"
+    )
+
+
+def load(path, *, m5_prefill=False):
     # Load only the verified runner, without putting downloaded files on
     # sys.path or replacing a class in a shared, imported module.
     spec = spec_from_file_location("puli_mlx", path / "puli_mlx.py")
@@ -25,6 +35,9 @@ def load(path):
     weights = Path(__file__).resolve().parents[1] / f".local/profiles/{path.name}-metal.u32"
     words = np.memmap(weights, dtype=np.uint32, mode="r")
     offset = 0
+    fused = m5_prefill and supports_prefill()
+    if fused:
+        from prefill import can_project, project
 
     class MappedTern(native.Tern):
         def __init__(self, q, s, g, r, d):
@@ -37,6 +50,12 @@ def load(path):
             self.g = g
             self.r, self.d = (a.flatten().astype(mx.float32) for a in (r, d))
             mx.eval(*self.arrays())
+
+        if fused:
+            def __call__(self, x):
+                if can_project(self.M, self.K, x.shape):
+                    return project(self, native.spin(x, self.d))
+                return super().__call__(x)
 
     native.Tern = MappedTern
     model = native.Puli(path)
